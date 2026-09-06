@@ -5,6 +5,10 @@ node-nhp
 node-nhp is a html templating language which uses a variants of the moustache syntax, and tags similar to php for methods.
 Moustache code is run directly in NodeJS by converting all variables to local, so it can be as complex as you need.
 
+command line
+------------
+Projects that depend on `nhp` can compile templates with `nhp <input.nhp> [output.html]`. When no output path is given, the command writes an `.html` file alongside the input.
+
 legal
 -----
 node-nhp is licensed under [Apache License 2.0](LICENSE.md)

@@ -3,21 +3,40 @@
 import {Instruction} from "../Instruction";
 
 export class MoustacheResolver implements Instruction {
+    readonly async = true;
     private _key: string;
-    private _source: string;
     private _attrib: boolean;
     private _raw: boolean;
 
     constructor(key: string, attrib: boolean, raw: boolean) {
         this._key = key;
-    }
-
-    process(source: string) {
-        this._source = source;
+        this._attrib = attrib;
+        this._raw = raw;
     }
 
     generateSource(): string {
-        var source = "__out.write(\"<error>Resolvers not implemented.</error>\");";
+        var source = "try{__resolver(" + JSON.stringify(this._key) + ", function(err, value){try{if(err){throw err;};__out.write(__string(value";
+        if (this._attrib) {
+            source += ",true";
+            if (this._raw)
+                source += ",true";
+        } else if (this._raw)
+            source += ",false,true";
+        source += "));}catch(e){__out.write(__error(e";
+        if (this._attrib) {
+            source += ",true";
+            if (this._raw)
+                source += ",true";
+        } else if (this._raw)
+            source += ",false,true";
+        source += "));};__next();});}catch(e){__out.write(__error(e";
+        if (this._attrib) {
+            source += ",true";
+            if (this._raw)
+                source += ",true";
+        } else if (this._raw)
+            source += ",false,true";
+        source += "));__next();};";
         return source
     }
 

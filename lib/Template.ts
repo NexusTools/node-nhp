@@ -34,15 +34,15 @@ export class Template extends events.EventEmitter {
     private static $break = new Object();
 
     private _nhp: NHP;
-    private _source: string;
-    private _compiledSource: string;
-    private _compiledVariables: string[];
-    private _compiledScript: (context: any, callback: (err?: Error) => void) => void;
+    private _source!: string;
+    private _compiledSource!: string;
+    private _compiledVariables!: string[];
+    private _compiledScript!: any;
     private _dirname: string;
     private _filename: string;
-    private _compiler: Compiler;
-    private _fswatcher: chokidar.FSWatcher;
-    readonly variables: string[];
+    private _compiler?: Compiler;
+    private _fswatcher?: chokidar.FSWatcher;
+    readonly variables!: string[];
     private _cache: {
         [index: string]: string
     } = {};
@@ -144,13 +144,13 @@ export class Template extends events.EventEmitter {
     }
 
     public compile() {
+        const self = this;
         try {
             // Stop the active compiler, if any
-            this._compiler.cancel();
+            this._compiler?.cancel();
         } catch (e) {}
 
         try {
-            var self = this;
             const jsfile = self._filename.replace(/\.nhp$/, "") + ".compiled.nhp.js";
             if (readSourceFiles)
               fs.readFile(jsfile, "utf8", function(err, source) {
@@ -171,20 +171,20 @@ export class Template extends events.EventEmitter {
               });
             else {
               logger.gears("Compiling", this._filename);
-              this._compiler = new Compiler(this._nhp);
-              this._compiler.compile(fs.createReadStream(this._filename), function (err: Error) {
+                const compiler = this._compiler = new Compiler(this._nhp);
+                compiler.compile(fs.createReadStream(this._filename), function (err: Error) {
                   try {
                       if (err) throw err;
                       var firstTime = !self._compiledScript;
 
-                      self._compiler.optimize(self._nhp.constants, function (err: Error) {
+                      compiler.optimize(self._nhp.constants, function (err: Error) {
                           try {
                               if (err) {
                                   logger.warning(err);
                                   throw new Error("Failed to optimize: " + self._filename + ": " + err);
                               }
 
-                              self._source = "" + self._compiler.generateSource();
+                                self._source = "" + compiler.generateSource();
                               var ignoredStack = [];
                               var inCatchOrFunction = false;
                               var ignored = IGNORED_KEYWORDS.slice(0);
@@ -208,7 +208,7 @@ export class Template extends events.EventEmitter {
                                       ignored.indexOf(mat) == -1)
                                         variables.push(mat);
                                   } else if(match[0] == "}") {
-                                    ignored = ignoredStack.pop();
+                                    ignored = ignoredStack.pop() || [];
                                   } else if (inquote) {
                                       if (match[0] == "\\\"" || match[0] == "\\'")
                                           continue;
@@ -337,12 +337,11 @@ export class Template extends events.EventEmitter {
         var self = this;
         var options = this._nhp.options;
         if (options.tidyOutput) {
-            var realOut = out, parser: htmlparser2.Parser & {
-                _stack: string[]
-            };
+            var realOut = out, parser: htmlparser2.Parser;
+            var openElements: string[] = [];
             var inTag = function (regex: RegExp) {
                 try {
-                    parser._stack.forEach(function (tag: string) {
+                    openElements.forEach(function (tag: string) {
                         if (regex.test(tag))
                             throw Template.$break;
                     });
@@ -383,12 +382,13 @@ export class Template extends events.EventEmitter {
             parser = vmc.__out = new htmlparser2.Parser({
                 onopentag: function (name, attribs) {
                     dumpBuffer();
+                    openElements.push(name);
                     updateTagCache();
 
                     realOut.write("<" + name);
                     for (var key in attribs) {
                         var value = attribs[key];
-                        if (options.tidyAttribs.indexOf(value) > -1)
+                        if ((options.tidyAttribs || []).indexOf(value) > -1)
                             continue;
 
                         realOut.write(" " + key + "=\"" + value + "\"");
@@ -409,6 +409,7 @@ export class Template extends events.EventEmitter {
                         dumpBuffer();
                         realOut.write("</" + name + ">");
                     }
+                    openElements.pop();
                     updateTagCache();
                 },
                 onprocessinginstruction: function (name, data) {
@@ -428,9 +429,10 @@ export class Template extends events.EventEmitter {
                     callback = function () {};
                 },
                 onend: function () {
+                    dumpBuffer();
                     realOut.end();
                 }
-            }) as any;
+            }, { decodeEntities: false }) as any;
         } else
             vmc.__out = out as any;
         vmc._ = _;
@@ -440,7 +442,7 @@ export class Template extends events.EventEmitter {
         vmc.__series = async.series;
         vmc.__dirname = this._dirname;
         vmc.__filename = this._filename;
-        vmc.__each = function (eachOf: any, iterator: (entry: any, callback: Function) => void, callback: (err?: Error) => void) {
+        vmc.__each = function (eachOf: any, iterator: (entry: any, callback: Function) => void, callback: (err?: Error | null) => void) {
             var calls = 0;
             if (_.isArray(eachOf)) {
                 if (eachOf.length > 50)
@@ -454,14 +456,15 @@ export class Template extends events.EventEmitter {
                     }, callback);
                 else
                     async.eachSeries(eachOf, iterator, callback);
-            } else if (_.isObject(eachOf))
+            } else if (_.isObject(eachOf)) {
+                const object = eachOf as {[key: string]: any};
                 async.eachSeries(_.keys(eachOf), function (key, callback) {
                     iterator({
                         "key": key,
-                        "value": eachOf[key]
+                        "value": object[key]
                     }, callback);
                 }, callback);
-            else
+            } else
                 callback(); // Silently fail
         };
         vmc.__add = function (to: string, what: any) {
@@ -508,8 +511,10 @@ export class Template extends events.EventEmitter {
                     template.removeListener("error", onError as any);
                     if (template._compiledScript)
                         template._compiledScript(vmc, cb);
-                    else
+                    else {
                         vmc.__out.write(vmc.__error(new Error("Template compiled emitted, but implementation is missing")));
+                        cb();
+                    }
                 });
                 template.once("error", onError = function (err: Error) {
                     template.removeListener("compiled", onCompiled as any);
@@ -536,7 +541,13 @@ export class Template extends events.EventEmitter {
         }
         _.assign(vmc, context);
 
-        this._compiledScript(vmc, callback);
+        this._compiledScript(vmc, function(err?: Error) {
+            if (options.tidyOutput)
+                vmc.__out.end();
+            else
+                out.end();
+            callback(err);
+        });
     }
 
     destroy() {

@@ -99,21 +99,26 @@ export class Compiler {
         }
     }
 
-    private cancelActive: Function;
+    private cancelActive?: () => void;
     public compile(source: any, callback: Function) {
         try {
-            this.cancelActive();
+            this.cancelActive?.();
         } catch (e) {}
         var self = this;
         var parser: htmlparser2.Parser;
         var cancelled: boolean = false;
+        var onData: (chunk: any) => void;
+        var onEnd: () => void;
+        var onError: (err: Error) => void;
         this.cancelActive = function () {
             cancelled = true;
             try {
-                source.unpipe(parser);
+                source.removeListener("data", onData);
+                source.removeListener("end", onEnd);
+                source.removeListener("error", onError);
             } catch (e) {}
             callback = function () {}
-            self.cancelActive = null;
+            self.cancelActive = undefined;
         }
         var self = this;
         if (_.isString(source)) {
@@ -146,15 +151,10 @@ export class Compiler {
             },
             onprocessinginstruction: function (name, data) {
                 try {
-                    if (Compiler.logicRegex.test(data)) {
-                        if (name == data) {
-                            name = name.substring(1, name.length - 1);
-                            data = "";
-                        } else {
-                            data = data.substring(name.length + 1, data.length - 1);
-                            name = name.substring(1);
-                        }
-                        self._instructions.push(self._nhp.processingInstruction(name, data));
+                    if (name.charAt(0) === "?") {
+                        const instructionName = name.substring(1);
+                        const instructionData = data.substring(name.length).replace(/\?$/, "").trim();
+                        self._instructions.push(self._nhp.processingInstruction(instructionName, instructionData));
                     } else
                         self._instructions.push(new Echo("<" + data + ">"));
                 } catch (e) {
@@ -173,20 +173,38 @@ export class Compiler {
             onend: function () {
                 callback();
             }
-        });
-        if (!cancelled)
-            source.pipe(parser);
+        }, { xmlMode: true });
+        onData = function(chunk: any) {
+            parser.write(chunk.toString());
+        };
+        onEnd = function() {
+            parser.end();
+        };
+        onError = function(err: Error) {
+            callback(err);
+        };
+        if (!cancelled) {
+            source.on("data", onData);
+            source.on("end", onEnd);
+            source.on("error", onError);
+        }
     }
 
     public generateSource() {
-        var stack: [{first: boolean, popped: boolean, pushed: boolean, data?: Object}] = [{
+        type StackFrame = {
+            first: boolean,
+            popped: boolean,
+            pushed: boolean,
+            data: {[key: string]: any}
+        };
+        var stack: StackFrame[] = [{
             first: true,
             popped: false,
             pushed: false,
             data: {}
         }];
         const stackControl = {
-            push: function (data: Object = {}) {
+            push: function (data: {[key: string]: any} = {}) {
                 var frame = stack[stack.length - 1];
                 stack.push({
                     first: frame.first,
@@ -195,11 +213,14 @@ export class Compiler {
                     data
                 });
             },
-            pop: function (newData?: Object) {
+            pop: function (newData?: {[key: string]: any}) {
                 if (stack.length < 2)
                     throw new Error("Cannot pop anymore frames from the stack...");
 
-                const data = stack.pop().data;
+                const frame = stack.pop();
+                if (!frame)
+                    throw new Error("Cannot pop anymore frames from the stack...");
+                const data = frame.data;
                 const next = stack[stack.length - 1];
                 if (next)
                     _.assign(next.data, newData);
@@ -247,15 +268,15 @@ export class Compiler {
             source += instructionSource;
             if (!frame.pushed) {
                 if (async) {
-                    if (!instruction.async && !frame.data['omitcb'])
+                    if (!instruction.async && !frame.data.omitcb)
                         source += "__next()";
                     source += "}";
                 }
             } else if (async)
                 source += "__series([";
-            delete frame.data['omitcb'];
-            delete frame.pushed;
-            delete frame.popped;
+            delete frame.data.omitcb;
+            frame.pushed = false;
+            frame.popped = false;
         });
         if (async)
             source += "], __next)";
@@ -270,7 +291,7 @@ export class Compiler {
         var async = false;
         var optimized: Instruction[] = [];
         this._instructions.forEach(function (instruction) {
-            async = async || instruction.async;
+            async = async || !!instruction.async;
             if (instruction instanceof Echo)
                 cBuffer += instruction._data;
             else {
@@ -313,7 +334,7 @@ export class Compiler {
 
     public cancel() {
         try {
-            this.cancelActive();
+            this.cancelActive?.();
         } catch (e) {}
     }
 

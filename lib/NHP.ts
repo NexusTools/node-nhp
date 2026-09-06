@@ -55,9 +55,9 @@ export class NHP {
     }
 
     constants: any;
-    options: NHPOptions;
-    private templates: {[index: string]: Template};
-    private processors: {[index: string]: Processor};
+    options!: NHPOptions;
+    private templates!: {[index: string]: Template};
+    private processors!: {[index: string]: Processor};
     public static defaultProcessors: {[index: string]: Processor} = {
         "set": function (data: string) {
             return new Set(data);
@@ -246,7 +246,7 @@ export class NHP {
         if (template.isCompiled())
             cb(undefined, template.getSource());
         else {
-            var timeout: NodeJS.Timer;
+            var timeout: ReturnType<typeof setTimeout>;
             var onCompiled: Function, onError: Function;
             const _cb = function(err?: Error, source?: string) {
                 template.removeListener("compiled", onCompiled as any);
@@ -286,6 +286,13 @@ export class NHP {
      */
     public renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void) {
         this.template(filename).renderToStream(locals, stream, cb);
+    }
+
+    /**
+     * Stop file watchers owned by cached templates.
+     */
+    public destroy() {
+        Object.keys(this.templates).forEach((filename) => this.templates[filename].destroy());
     }
 
     /**

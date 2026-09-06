@@ -1,0 +1,10 @@
+<article data-value="{{attribute}}">
+    before {{escaped}} {{{raw}}}
+    <?set enabled true?>
+    <?if env.enabled?>enabled<?elseif true?>wrong<?else?>wrong<?endif?>
+    <?map labels "one" 1?><?map labels "empty"?>
+    <?add values "first"?><?add values "second"?>
+    {{JSON.stringify(env.labels)}}|{{env.values.join(",")}}
+    <?json env.values?><?exec __out.write("|exec")?>
+    <?each object?>{{entry.key}}={{entry.value}};<?done?>
+</article>

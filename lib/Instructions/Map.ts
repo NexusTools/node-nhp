@@ -19,6 +19,8 @@ export class Map implements Instruction {
         }
         this._what = parts[1];
         this._at = parts[2];
+        if ((this._at[0] === "\"" || this._at[0] === "'") && this._at[this._at.length - 1] === this._at[0])
+            this._at = this._at.substring(1, this._at.length - 1);
         this._with = parts[3];
 
         try {
