@@ -14,7 +14,7 @@ documentation
 
 command line
 ------------
-Projects that depend on `nhp` can compile templates with `nhp <input.nhp> [output.html]`. When no output path is given, the command writes an `.html` file alongside the input.
+Projects that depend on `nhp` can compile templates to HTML with `nhp <input.nhp> [output.html]` or to standalone JavaScript Node.js modules with `nhp -j <input.nhp> [output.js]` (`--js` / `--module`). When no output path is given, the command writes a file alongside the input. See [Command line documentation](docs/cli.md) for details.
 
 legal
 -----

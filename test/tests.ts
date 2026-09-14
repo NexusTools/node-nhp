@@ -159,4 +159,93 @@ describe('api', () => {
             fs.rmSync(directory, { recursive: true, force: true });
         }
     });
+    it('generates a node module from an nhp file via API', async () => {
+        const nhp = new NHP();
+        instances.add(nhp);
+        const moduleSource = await nhp.genModule(path.resolve(__dirname, "comprehensive.nhp"));
+        expect(typeof moduleSource).toBe("string");
+        expect(moduleSource).toContain("module.exports = render;");
+        expect(moduleSource).toContain('require("nhp")');
+
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-mod-"));
+        const moduleFile = path.join(directory, "compiled-template.js");
+        fs.writeFileSync(moduleFile, moduleSource, "utf8");
+
+        try {
+            const compiledModule = require(moduleFile);
+            expect(typeof compiledModule).toBe("function");
+            expect(Array.isArray(compiledModule.variables)).toBe(true);
+            expect(compiledModule.variables).toContain("attribute");
+
+            // Callback style
+            const htmlFromCallback = await new Promise<string>((resolve, reject) => {
+                compiledModule({
+                    attribute: '"quoted"',
+                    escaped: "<escaped>",
+                    raw: "<raw>",
+                    object: { first: "one", second: "two" }
+                }, (err: any, html: string) => err ? reject(err) : resolve(html));
+            });
+            expect(htmlFromCallback).toContain('data-value="&quot;quoted&quot;"');
+            expect(htmlFromCallback).toContain("first=one;second=two;");
+
+            // Promise style
+            const htmlFromPromise = await compiledModule({
+                attribute: "val",
+                escaped: "clean",
+                raw: "rawval",
+                object: { a: 1 }
+            });
+            expect(htmlFromPromise).toContain("data-value=\"val\"");
+
+            // Render to stream
+            const stream = new PassThrough();
+            let streamedHtml = "";
+            stream.on("data", (chunk) => streamedHtml += chunk.toString());
+            await compiledModule.renderToStream({
+                attribute: "streamed",
+                escaped: "safe",
+                raw: "rawstream",
+                object: { item: 1 }
+            }, stream);
+            expect(streamedHtml).toContain("data-value=\"streamed\"");
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
+    it('compiles a template into a node module through the CLI binary', () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-cli-js-"));
+        const input = path.join(directory, "page.nhp");
+        const defaultOutput = path.join(directory, "page.js");
+        const customOutput = path.join(directory, "custom-output.js");
+        fs.writeFileSync(input, "<header><h1>{{title}}</h1><p>{{message}}</p></header>");
+
+        try {
+            // Test default .js output with -j
+            const stdoutDefault = childProcess.execFileSync(process.execPath, [path.resolve(__dirname, "../bin/nhp.js"), "-j", input], { encoding: "utf8" });
+            expect(stdoutDefault.trim()).toBe(defaultOutput);
+            expect(fs.existsSync(defaultOutput)).toBe(true);
+
+            const modDefault = require(defaultOutput);
+            expect(typeof modDefault).toBe("function");
+            const renderedHtml = modDefault({ title: "My Title", message: "My Message" });
+            expect(typeof renderedHtml.then).toBe("function");
+
+            // Test custom output with --module
+            const stdoutCustom = childProcess.execFileSync(process.execPath, [path.resolve(__dirname, "../bin/nhp.js"), "--module", input, customOutput], { encoding: "utf8" });
+            expect(stdoutCustom.trim()).toBe(customOutput);
+            expect(fs.existsSync(customOutput)).toBe(true);
+
+            const modCustom = require(customOutput);
+            expect(typeof modCustom.render).toBe("function");
+
+            // Test with --js flag
+            const customJsOutput = path.join(directory, "another.js");
+            const stdoutJs = childProcess.execFileSync(process.execPath, [path.resolve(__dirname, "../bin/nhp.js"), "--js", input, customJsOutput], { encoding: "utf8" });
+            expect(stdoutJs.trim()).toBe(customJsOutput);
+            expect(fs.existsSync(customJsOutput)).toBe(true);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
 });

@@ -16,14 +16,17 @@ export declare class Template extends events.EventEmitter {
     private _fswatcher;
     readonly variables: string[];
     private _cache;
-    constructor(filename: string, nhp: NHP, mutable?: boolean);
+    static fromCompiled(filename: string, compiledScript: any, variables?: string[], nhp?: NHP): Template;
+    constructor(filename: string, nhp: NHP, mutable?: boolean, compiledScript?: any, variables?: string[]);
     /**
      * Render this template and return HTML.
      *
      * @param locals The locals to use for rendering
      * @param cb The callback
      */
+    render(locals: any): Promise<string>;
     render(locals: any, cb: (err?: Error, html?: string) => void): void;
+    render(locals: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void;
     /**
      * Render this template to a stream.
      *
@@ -31,7 +34,9 @@ export declare class Template extends events.EventEmitter {
      * @param stream The target stream
      * @param cb The callback
      */
+    renderToStream(locals: any, stream: NodeJS.WritableStream): Promise<void>;
     renderToStream(locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
+    renderToStream(locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void;
     static encodeHTML(html: string, attr?: boolean): string;
     /**
      * Get the last successfully generated JavaScript source for this template.
@@ -39,6 +44,22 @@ export declare class Template extends events.EventEmitter {
      * @returns The source, or undefined if not compiled yet or an error occured.
      */
     getSource(): string;
+    /**
+     * Get the last successfully compiled JavaScript executable function source for this template.
+     *
+     * @returns The compiled function source, or undefined if not compiled yet.
+     */
+    getCompiledSource(): string;
+    /**
+     * Generate a Node.js JavaScript module string for this template.
+     *
+     * @returns The module source code.
+     */
+    generateModule(): string;
+    /**
+     * Alias for generateModule().
+     */
+    genModule(): string;
     /**
      * Check whether this template has been compiled or not.
      *

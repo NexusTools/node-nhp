@@ -5,10 +5,12 @@ Installing `nhp` makes the `nhp` executable available to npm scripts and package
 ## Syntax
 
 ```sh
-nhp <input.nhp> [output.html]
+nhp [-j|--js|--module] <input.nhp> [output.html|output.js]
 ```
 
-`input.nhp` is the template to compile. If `output.html` is omitted, NHP writes an HTML file next to the input using the same basename.
+### Compiling to HTML
+
+When run without JavaScript output flags, `nhp` compiles and renders the template to static HTML:
 
 ```sh
 nhp views/index.nhp
@@ -16,6 +18,43 @@ nhp views/index.nhp
 
 nhp views/index.nhp public/index.html
 # writes public/index.html
+```
+
+### Compiling to JavaScript Node.js Modules
+
+Use `-j`, `--js`, or `--module` to precompile an `.nhp` file into a standalone JavaScript Node.js module:
+
+```sh
+nhp -j views/page.nhp
+# writes views/page.js
+
+nhp --js views/page.nhp dist/page.js
+# writes dist/page.js
+```
+
+When no output path is given with `-j` / `--js` / `--module`, NHP replaces `.nhp` with `.js` alongside the input file.
+
+#### Using compiled modules in Node.js
+
+Other Node.js modules and projects can `require()` the compiled JavaScript file directly:
+
+```js
+const renderPage = require("./dist/page.js");
+
+// Render to string (callback or Promise)
+renderPage({ title: "My Page", user: "Alice" }, (err, html) => {
+    if (err) throw err;
+    console.log(html);
+});
+
+// Promise support
+const html = await renderPage({ title: "My Page" });
+
+// Render to stream
+await renderPage.renderToStream({ title: "My Page" }, responseStream);
+
+// Access detected variables or underlying template
+console.log(renderPage.variables); // ['title', 'user']
 ```
 
 The command creates missing parent directories for the output path. It prints the resolved output path on success and exits with status `1` after writing an error to stderr on failure.
@@ -27,7 +66,8 @@ For a project dependency, npm automatically exposes the binary in scripts:
 ```json
 {
   "scripts": {
-    "build:html": "nhp src/pages/home.nhp dist/home.html"
+    "build:html": "nhp src/pages/home.nhp dist/home.html",
+    "build:templates": "nhp -j src/pages/home.nhp dist/home.js"
   }
 }
 ```
@@ -35,11 +75,11 @@ For a project dependency, npm automatically exposes the binary in scripts:
 Run it with:
 
 ```sh
-npm run build:html
+npm run build:templates
 ```
 
 ## Rendering context
 
-The CLI compiles with an empty render context. Use it for templates that contain static content, `set` values, includes, and other self-contained directives. Values that rely on application locals are `undefined` unless the template provides a fallback expression.
+When compiling directly to HTML, the CLI executes with an empty render context. Values that rely on application locals are `undefined` unless the template provides a fallback expression.
 
-For dynamic templates, use the Node.js API to supply render locals. See [Getting started](getting-started.md).
+When compiled to JavaScript modules with `-j` / `--js` / `--module`, dynamic render locals can be passed to the exported render function at runtime in Node.js. See [Getting started](getting-started.md) and [API reference](api.md).

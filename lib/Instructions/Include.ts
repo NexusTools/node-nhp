@@ -5,7 +5,7 @@ import {Instruction} from "../Instruction";
 export class Include implements Instruction {
     readonly async = true;
     private _source: string;
-    private _root: string;
+    private _root?: string;
 
     constructor(source: string, root?: string) {
         try {

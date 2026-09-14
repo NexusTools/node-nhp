@@ -2,7 +2,7 @@
     "name": "nhp",
     "author": "NexusTools",
     "homepage": "https://www.nexustools.net/projects/node-nhp",
-    "version": "1.0.0-beta.1",
+    "version": "1.0.0-beta.2",
     "licenses": [
         {
             "type": "Apache License 2.0",
@@ -25,7 +25,7 @@
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/NexusTools/node-nhp.git"
+        "url": "git+https://github.com/NexusTools/node-nhp.git"
     },
     "scripts": {
         "test": "jest --runInBand",
@@ -64,5 +64,6 @@
             "\\.js$": "@swc/jest"
         },
         "transformIgnorePatterns": []
-    }
+    },
+    "exports": "./index.js"
 }

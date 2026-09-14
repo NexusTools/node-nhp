@@ -46,12 +46,27 @@ export class Template extends events.EventEmitter {
     private _cache: {
         [index: string]: string
     } = {};
-    constructor(filename: string, nhp: NHP, mutable = true) {
+
+    public static fromCompiled(filename: string, compiledScript: any, variables: string[] = [], nhp?: NHP) {
+        return new Template(filename, nhp || new NHP(undefined, undefined), false, compiledScript, variables);
+    }
+
+    constructor(filename: string, nhp: NHP, mutable = true, compiledScript?: any, variables?: string[]) {
         super();
 
         this._nhp = nhp;
         this._filename = filename;
         this._dirname = path.dirname(filename);
+
+        this.addListener("error", function(err: Error) {
+            logger.warn(err);
+        });
+
+        if (compiledScript) {
+            this._compiledScript = compiledScript;
+            (this as any).variables = variables || [];
+            return;
+        }
 
         if (mutable) {
             const fswatcher = this._fswatcher = chokidar.watch(this._filename, {
@@ -63,9 +78,6 @@ export class Template extends events.EventEmitter {
             fswatcher.on("change", () => this.compile());
         }
 
-        this.addListener("error", function(err: Error) {
-            logger.warn(err);
-        });
         this.compile();
     }
 
@@ -75,7 +87,19 @@ export class Template extends events.EventEmitter {
      * @param locals The locals to use for rendering
      * @param cb The callback
      */
-    public render(locals: any, cb: (err?: Error, html?: string) => void) {
+    public render(locals: any): Promise<string>;
+    public render(locals: any, cb: (err?: Error, html?: string) => void): void;
+    public render(locals: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void {
+        if (typeof cb !== "function") {
+            return new Promise<string>((resolve, reject) => {
+                this.render(locals, (err, html) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve(html!);
+                });
+            });
+        }
         const bufferedWritable = new BufferedWritable();
 //        if(locals && locals.cache) {
 //            var cache;
@@ -99,7 +123,19 @@ export class Template extends events.EventEmitter {
      * @param stream The target stream
      * @param cb The callback
      */
-    public renderToStream(locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void) {
+    public renderToStream(locals: any, stream: NodeJS.WritableStream): Promise<void>;
+    public renderToStream(locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
+    public renderToStream(locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void {
+        if (typeof cb !== "function") {
+            return new Promise<void>((resolve, reject) => {
+                this.renderToStream(locals, stream, (err) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve();
+                });
+            });
+        }
         if (this.isCompiled())
             this.run(locals, stream, cb);
         else {
@@ -132,6 +168,82 @@ export class Template extends events.EventEmitter {
      */
     public getSource() {
         return this._source;
+    }
+
+    /**
+     * Get the last successfully compiled JavaScript executable function source for this template.
+     *
+     * @returns The compiled function source, or undefined if not compiled yet.
+     */
+    public getCompiledSource() {
+        return this._compiledSource;
+    }
+
+    /**
+     * Generate a Node.js JavaScript module string for this template.
+     *
+     * @returns The module source code.
+     */
+    public generateModule(): string {
+        const compiledSource = this._compiledSource || this._source;
+        if (!compiledSource) {
+            throw new Error("Template is not compiled yet");
+        }
+        const variablesJson = JSON.stringify(this.variables || []);
+        return `"use strict";
+const NHP = require("nhp");
+
+const compiledScript = ${compiledSource};
+const variables = ${variablesJson};
+
+function createTemplate(nhp, options) {
+    if (!nhp) {
+        nhp = new NHP(undefined, options);
+    }
+    return NHP.Template.fromCompiled(__filename, compiledScript, variables, nhp);
+}
+
+function render(locals, options, callback) {
+    if (typeof locals === "function") {
+        callback = locals;
+        locals = {};
+        options = undefined;
+    } else if (typeof options === "function") {
+        callback = options;
+        options = undefined;
+    }
+    locals = locals || {};
+    const nhp = (options && options.nhp) || new NHP(undefined, options);
+    const template = createTemplate(nhp, options);
+    return template.render(locals, callback);
+}
+
+function renderToStream(locals, stream, options, callback) {
+    if (typeof options === "function") {
+        callback = options;
+        options = undefined;
+    }
+    locals = locals || {};
+    const nhp = (options && options.nhp) || new NHP(undefined, options);
+    const template = createTemplate(nhp, options);
+    return template.renderToStream(locals, stream, callback);
+}
+
+render.render = render;
+render.renderToStream = renderToStream;
+render.createTemplate = createTemplate;
+render.compiledScript = compiledScript;
+render.variables = variables;
+
+module.exports = render;
+`;
+    }
+
+    /**
+     * Alias for generateModule().
+     */
+    public genModule(): string {
+        return this.generateModule();
     }
 
     /**

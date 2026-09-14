@@ -59,9 +59,25 @@ const template = nhp.template("views/page", false);
 template.render({ title: "Static" }, callback);
 ```
 
-### `nhp.genSource(filename, callback)`
+### `nhp.genSource(filename, callback?)`
 
-Compiles a template and returns its generated JavaScript source with `(error, source)`.
+Compiles a template and returns its internal generated JavaScript instructions with `(error, source)` or as a `Promise<string>`.
+
+### `nhp.genCompiledSource(filename, callback?)`
+
+Compiles a template and returns its executable compiled function JavaScript string with `(error, source)` or as a `Promise<string>`.
+
+### `nhp.genModule(filename, callback?)` / `nhp.generateModule(filename, callback?)`
+
+Compiles a template and returns a standalone JavaScript Node.js module string with `(error, moduleSource)` or as a `Promise<string>`. The resulting code can be written to a `.js` file and imported with `require()`.
+
+### `NHP.Template.fromCompiled(filename, compiledScript, variables?, nhp?)`
+
+Creates a `Template` instance from a precompiled template script without requiring the original `.nhp` file on disk.
+
+### `template.generateModule()` / `template.genModule()`
+
+Generates a standalone Node.js module string from an existing `Template` instance.
 
 ### `nhp.__express()`
 

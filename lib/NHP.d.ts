@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { Instruction } from "./Instruction";
 import { Template } from "./Template";
+import { Compiler } from "./Compiler";
 import { Set } from "./Instructions/Set";
 import { Add } from "./Instructions/Add";
 import { Map } from "./Instructions/Map";
@@ -27,6 +28,8 @@ export interface NHPOptions {
     tidyOutput?: boolean;
 }
 export declare class NHP {
+    static readonly Template: typeof Template;
+    static readonly Compiler: typeof Compiler;
     /**
      * References to the built in Instructions
      */
@@ -123,7 +126,30 @@ export declare class NHP {
      * @param filename The template filename
      * @param cb The callback
      */
+    genSource(filename: string): Promise<string>;
     genSource(filename: string, cb: (err?: Error, source?: string) => void): void;
+    genSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void;
+    /**
+     * Generate compiled JavaScript executable function source for a given NHP template.
+     *
+     * @param filename The template filename
+     * @param cb The callback
+     */
+    genCompiledSource(filename: string): Promise<string>;
+    genCompiledSource(filename: string, cb: (err?: Error, source?: string) => void): void;
+    genCompiledSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void;
+    /**
+     * Generate a Node.js JavaScript module for a given NHP template.
+     *
+     * @param filename The template filename
+     * @param cb The callback
+     */
+    genModule(filename: string): Promise<string>;
+    genModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
+    genModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void;
+    generateModule(filename: string): Promise<string>;
+    generateModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
+    generateModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void;
     /**
      * Render a NHP template and return HTML
      *
@@ -131,7 +157,9 @@ export declare class NHP {
      * @param locals The locals to use for rendering
      * @param cb The callback
      */
+    render(filename: string, options: any): Promise<string>;
     render(filename: string, options: any, cb: (err?: Error, html?: string) => void): void;
+    render(filename: string, options: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void;
     /**
      * Render a NHP template to a stream
      *
@@ -140,7 +168,9 @@ export declare class NHP {
      * @param stream The target stream
      * @param cb The callback
      */
+    renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream): Promise<void>;
     renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
+    renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void;
     /**
      * Create an express handler out of this NHP instance.
      */

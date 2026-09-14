@@ -5,6 +5,7 @@ import path = require("path");
 
 import {Instruction} from "./Instruction";
 import {Template} from "./Template";
+import {Compiler} from "./Compiler";
 
 import {Set} from "./Instructions/Set";
 import {Add} from "./Instructions/Add";
@@ -41,6 +42,9 @@ export interface NHPOptions {
     tidyOutput?: boolean;
 }
 export class NHP {
+    public static readonly Template = Template;
+    public static readonly Compiler = Compiler;
+
     /**
      * References to the built in Instructions
      */
@@ -241,7 +245,19 @@ export class NHP {
      * @param filename The template filename
      * @param cb The callback
      */
-    public genSource(filename: string, cb: (err?: Error, source?: string) => void) {
+    public genSource(filename: string): Promise<string>;
+    public genSource(filename: string, cb: (err?: Error, source?: string) => void): void;
+    public genSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void {
+        if (typeof cb !== "function") {
+            return new Promise<string>((resolve, reject) => {
+                this.genSource(filename, (err, source) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve(source!);
+                });
+            });
+        }
         const template = this.template(filename);
         if (template.isCompiled())
             cb(undefined, template.getSource());
@@ -266,13 +282,115 @@ export class NHP {
     }
 
     /**
+     * Generate compiled JavaScript executable function source for a given NHP template.
+     *
+     * @param filename The template filename
+     * @param cb The callback
+     */
+    public genCompiledSource(filename: string): Promise<string>;
+    public genCompiledSource(filename: string, cb: (err?: Error, source?: string) => void): void;
+    public genCompiledSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void {
+        if (typeof cb !== "function") {
+            return new Promise<string>((resolve, reject) => {
+                this.genCompiledSource(filename, (err, source) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve(source!);
+                });
+            });
+        }
+        const template = this.template(filename);
+        if (template.isCompiled())
+            cb(undefined, template.getCompiledSource());
+        else {
+            var timeout: ReturnType<typeof setTimeout>;
+            var onCompiled: Function, onError: Function;
+            const _cb = function(err?: Error, source?: string) {
+                template.removeListener("compiled", onCompiled as any);
+                template.removeListener("error", onError as any);
+                cb(err, source);
+            }
+            template.on("compiled", onCompiled = function() {
+                timeout = setTimeout(function() {
+                    _cb(undefined, template.getCompiledSource());
+                }, 100);
+            });
+            template.on("error", onError = function(err: Error) {
+                try{clearTimeout(timeout);}catch(e){}
+                _cb(err);
+            });
+        }
+    }
+
+    /**
+     * Generate a Node.js JavaScript module for a given NHP template.
+     *
+     * @param filename The template filename
+     * @param cb The callback
+     */
+    public genModule(filename: string): Promise<string>;
+    public genModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
+    public genModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void {
+        if (typeof cb !== "function") {
+            return new Promise<string>((resolve, reject) => {
+                this.genModule(filename, (err, source) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve(source!);
+                });
+            });
+        }
+        const template = this.template(filename);
+        if (template.isCompiled())
+            cb(undefined, template.generateModule());
+        else {
+            var timeout: ReturnType<typeof setTimeout>;
+            var onCompiled: Function, onError: Function;
+            const _cb = function(err?: Error, moduleSource?: string) {
+                template.removeListener("compiled", onCompiled as any);
+                template.removeListener("error", onError as any);
+                cb(err, moduleSource);
+            }
+            template.on("compiled", onCompiled = function() {
+                timeout = setTimeout(function() {
+                    _cb(undefined, template.generateModule());
+                }, 100);
+            });
+            template.on("error", onError = function(err: Error) {
+                try{clearTimeout(timeout);}catch(e){}
+                _cb(err);
+            });
+        }
+    }
+
+    public generateModule(filename: string): Promise<string>;
+    public generateModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
+    public generateModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void {
+        return this.genModule(filename, cb as any);
+    }
+
+    /**
      * Render a NHP template and return HTML
      * 
      * @param filename The filename
      * @param locals The locals to use for rendering
      * @param cb The callback
      */
-    public render(filename: string, options: any, cb: (err?: Error, html?: string) => void) {
+    public render(filename: string, options: any): Promise<string>;
+    public render(filename: string, options: any, cb: (err?: Error, html?: string) => void): void;
+    public render(filename: string, options: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void {
+        if (typeof cb !== "function") {
+            return new Promise<string>((resolve, reject) => {
+                this.render(filename, options, (err, html) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve(html!);
+                });
+            });
+        }
         this.template(filename).render(options, cb);
     }
 
@@ -284,7 +402,19 @@ export class NHP {
      * @param stream The target stream
      * @param cb The callback
      */
-    public renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void) {
+    public renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream): Promise<void>;
+    public renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
+    public renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void {
+        if (typeof cb !== "function") {
+            return new Promise<void>((resolve, reject) => {
+                this.renderToStream(filename, locals, stream, (err) => {
+                    if (err)
+                        reject(err);
+                    else
+                        resolve();
+                });
+            });
+        }
         this.template(filename).renderToStream(locals, stream, cb);
     }
 
