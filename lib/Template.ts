@@ -191,16 +191,16 @@ export class Template extends events.EventEmitter {
         }
         const variablesJson = JSON.stringify(this.variables || []);
         return `"use strict";
-const NHP = require("nhp");
 
 const compiledScript = ${compiledSource};
 const variables = ${variablesJson};
 
 function createTemplate(nhp, options) {
     if (!nhp) {
+        const NHP = require("nhp");
         nhp = new NHP(undefined, options);
     }
-    return NHP.Template.fromCompiled(__filename, compiledScript, variables, nhp);
+    return nhp.constructor.Template.fromCompiled(__filename, compiledScript, variables, nhp);
 }
 
 function render(locals, options, callback) {
@@ -213,8 +213,7 @@ function render(locals, options, callback) {
         options = undefined;
     }
     locals = locals || {};
-    const nhp = (options && options.nhp) || new NHP(undefined, options);
-    const template = createTemplate(nhp, options);
+    const template = createTemplate(options && options.nhp, options);
     return template.render(locals, callback);
 }
 
@@ -224,8 +223,7 @@ function renderToStream(locals, stream, options, callback) {
         options = undefined;
     }
     locals = locals || {};
-    const nhp = (options && options.nhp) || new NHP(undefined, options);
-    const template = createTemplate(nhp, options);
+    const template = createTemplate(options && options.nhp, options);
     return template.renderToStream(locals, stream, callback);
 }
 

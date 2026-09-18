@@ -57,6 +57,8 @@ await renderPage.renderToStream({ title: "My Page" }, responseStream);
 console.log(renderPage.variables); // ['title', 'user']
 ```
 
+Compiled modules only `require("nhp")` lazily, the first time the exported function or `renderToStream` is called. This means `nhp` can be listed as a `devDependency` of the project that compiles templates, as long as it remains an installed dependency (direct or transitive) wherever the compiled module is actually executed.
+
 The command creates missing parent directories for the output path. It prints the resolved output path on success and exits with status `1` after writing an error to stderr on failure.
 
 ## Package scripts
