@@ -182,6 +182,12 @@ export class Template extends events.EventEmitter {
     /**
      * Generate a Node.js JavaScript module string for this template.
      *
+     * The generated module is self-contained: `render`/`renderToStream` build their
+     * own minimal vmc from `locals` and never require "nhp". Only `createTemplate`,
+     * `__include` (for dynamic includes only, static includes are inlined at compile
+     * time) and `__resolver` need a real NHP instance, and they lazily `require("nhp")`
+     * only when actually invoked and no `options.nhp` was already supplied.
+     *
      * @returns The module source code.
      */
     public generateModule(): string {
@@ -191,9 +197,162 @@ export class Template extends events.EventEmitter {
         }
         const variablesJson = JSON.stringify(this.variables || []);
         return `"use strict";
+const path = require("path");
 
 const compiledScript = ${compiledSource};
 const variables = ${variablesJson};
+
+function encodeHTML(html, attr) {
+    html = "" + html;
+    html = html.replace(/</g, "&lt;");
+    html = html.replace(/>/g, "&gt;");
+    if (attr)
+        html = html.replace(/"/g, "&quot;");
+    return html;
+}
+
+// Minimal stand-in for async.series, no external dependency required.
+function runSeries(tasks, done) {
+    var index = 0;
+    function next(err) {
+        if (err)
+            return done(err);
+        if (index >= tasks.length)
+            return done();
+        var task = tasks[index++];
+        try {
+            task(next);
+        } catch (e) {
+            done(e);
+        }
+    }
+    next();
+}
+
+// Minimal stand-in for async.eachSeries, no external dependency required.
+function runEach(eachOf, iterator, callback) {
+    var entries;
+    if (Array.isArray(eachOf))
+        entries = eachOf.slice();
+    else if (eachOf && typeof eachOf === "object")
+        entries = Object.keys(eachOf).map(function (key) { return { key: key, value: eachOf[key] }; });
+    else
+        return callback();
+    var index = 0, calls = 0;
+    function next(err) {
+        if (err)
+            return callback(err);
+        if (index >= entries.length)
+            return callback();
+        var entry = entries[index++];
+        if (!(calls++ % 50))
+            process.nextTick(function () { iterator(entry, next); });
+        else
+            iterator(entry, next);
+    }
+    next();
+}
+
+// Only reached for dynamic (non-literal) includes; static includes are inlined at compile time.
+function includeTemplate(vmc, file, callback, root) {
+    if (!vmc.__nhp) {
+        const NHP = require("nhp");
+        vmc.__nhp = new NHP();
+    }
+    var template = vmc.__nhp.template(path.resolve(root || vmc.__dirname, file));
+    var cb = function (err) {
+        if (err)
+            vmc.__out.write(vmc.__error(err));
+        callback();
+    };
+    var compiled = template._compiledScript;
+    if (compiled)
+        compiled(vmc, cb);
+    else {
+        var onCompiled, onError;
+        template.once("compiled", onCompiled = function () {
+            template.removeListener("error", onError);
+            if (template._compiledScript)
+                template._compiledScript(vmc, cb);
+            else
+                cb(new Error("Template compiled emitted, but implementation is missing"));
+        });
+        template.once("error", onError = function (err) {
+            template.removeListener("compiled", onCompiled);
+            cb(err);
+        });
+    }
+}
+
+// Resolvers are registered per-NHP-instance, so this always needs one.
+function resolveNamed(vmc, name, callback) {
+    if (!vmc.__nhp) {
+        const NHP = require("nhp");
+        vmc.__nhp = new NHP();
+    }
+    vmc.__nhp.resolver(name)(callback);
+}
+
+function createVmc(locals, out, options) {
+    var vmc = {};
+    if (options && options.nhp) {
+        Object.assign(vmc, options.nhp.constants);
+        vmc.__nhp = options.nhp;
+    }
+    vmc.env = {};
+    vmc.__out = out;
+    vmc.__ = function (text) { return text; };
+    vmc.__dirname = __dirname;
+    vmc.__filename = __filename;
+    vmc.__series = runSeries;
+    vmc.__each = runEach;
+    vmc.__add = function (to, what) {
+        var arr = vmc.env[to];
+        if (!Array.isArray(arr))
+            vmc.env[to] = arr = [];
+        arr.push(what);
+    };
+    vmc.__set = function (what, to) {
+        vmc.env[what] = to;
+    };
+    vmc.__map = function (what, at, to) {
+        var map = vmc.env[what];
+        if (!map || typeof map !== "object")
+            vmc.env[what] = map = {};
+        map[at] = to;
+    };
+    vmc.__get = function (what) {
+        return vmc.env[what];
+    };
+    vmc.__error = function (err, attr, triple) {
+        err = "" + err;
+        if (attr) {
+            if (triple)
+                return encodeURIComponent(err).replace("%20", "+");
+            return encodeHTML(err, true);
+        }
+        return "<error>" + encodeHTML(err) + "</error>";
+    };
+    vmc.__encode = encodeHTML;
+    vmc.__string = function (data, attr, triple) {
+        data = "" + data;
+        if (attr) {
+            if (triple)
+                return encodeURIComponent(data).replace("%20", "+");
+            return encodeHTML(data, true);
+        } else if (triple)
+            return data;
+        return encodeHTML(data);
+    };
+    vmc.__include = function (file, next, root) {
+        includeTemplate(vmc, file, next, root);
+    };
+    vmc.__resolver = function (name, callback) {
+        resolveNamed(vmc, name, callback);
+    };
+    Object.assign(vmc, locals);
+    return vmc;
+}
 
 function createTemplate(nhp, options) {
     if (!nhp) {
@@ -213,8 +372,28 @@ function render(locals, options, callback) {
         options = undefined;
     }
     locals = locals || {};
-    const template = createTemplate(options && options.nhp, options);
-    return template.render(locals, callback);
+    if (typeof callback !== "function") {
+        return new Promise(function (resolve, reject) {
+            render(locals, options, function (err, html) {
+                if (err)
+                    reject(err);
+                else
+                    resolve(html);
+            });
+        });
+    }
+    var chunks = [];
+    var out = {
+        write: function (chunk) { chunks.push(chunk); },
+        end: function () {}
+    };
+    var vmc = createVmc(locals, out, options);
+    compiledScript(vmc, function (err) {
+        if (err)
+            callback(err);
+        else
+            callback(undefined, chunks.join(""));
+    });
 }
 
 function renderToStream(locals, stream, options, callback) {
@@ -223,8 +402,23 @@ function renderToStream(locals, stream, options, callback) {
         options = undefined;
     }
     locals = locals || {};
-    const template = createTemplate(options && options.nhp, options);
-    return template.renderToStream(locals, stream, callback);
+    if (typeof callback !== "function") {
+        return new Promise(function (resolve, reject) {
+            renderToStream(locals, stream, options, function (err) {
+                if (err)
+                    reject(err);
+                else
+                    resolve();
+            });
+        });
+    }
+    var vmc = createVmc(locals, stream, options);
+    compiledScript(vmc, function (err) {
+        try {
+            stream.end();
+        } catch (e) {}
+        callback(err);
+    });
 }
 
 render.render = render;
@@ -281,8 +475,18 @@ module.exports = render;
               });
             else {
               logger.gears("Compiling", this._filename);
-                const compiler = this._compiler = new Compiler(this._nhp);
+                const compiler = this._compiler = new Compiler(this._nhp, this._dirname, this._filename);
                 compiler.compile(fs.createReadStream(this._filename), function (err: Error) {
+                  try {
+                      if (err) throw err;
+                  } catch (e) {
+                      logger.warning("Failed to compile", self._filename, e);
+                      if (!self._compiledScript)
+                          self._compiledScript = e;
+                      self.emit("error", e);
+                      return;
+                  }
+                  compiler.inlineIncludes(function (err?: Error) {
                   try {
                       if (err) throw err;
                       var firstTime = !self._compiledScript;
@@ -389,6 +593,7 @@ module.exports = render;
                           self._compiledScript = e;
                       self.emit("error", e);
                   }
+                  });
               });
             }
         } catch (e) {

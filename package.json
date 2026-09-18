@@ -2,7 +2,7 @@
     "name": "nhp",
     "author": "NexusTools",
     "homepage": "https://www.nexustools.net/projects/node-nhp",
-    "version": "1.0.0-beta.3",
+    "version": "1.0.0-beta.5",
     "licenses": [
         {
             "type": "Apache License 2.0",

@@ -95,6 +95,29 @@ describe('api', () => {
 
         await expect(render(template, {})).resolves.toContain("Template compiled emitted, but implementation is missing");
     });
+    it('inlines static includes at compile time', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "test.nhp");
+        const source = template.getSource();
+        expect(source).not.toContain("__include(");
+        expect(source).toContain("Footer");
+
+        const html = await render(template, {
+            platform: "nodejs",
+            title: "Many people",
+            entries: ["Dog"],
+            html: "",
+            name: false
+        });
+        expect(html).toContain("Footer");
+    });
+    it('still resolves dynamic includes at runtime', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "dynamic-include.nhp");
+        expect(template.getSource()).toContain("__include(");
+
+        await expect(render(template, {})).resolves.toContain("dynamic partial content");
+    });
     it('renders directives, escaping, and object iteration', async () => {
         const template = await compiledTemplate(new NHP(), "comprehensive.nhp");
         const html = await render(template, {

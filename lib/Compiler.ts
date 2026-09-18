@@ -3,6 +3,8 @@
 import htmlparser2 = require("htmlparser2");
 import log = require("nulllogger");
 import stream = require("stream");
+import fs = require("fs");
+import path = require("path");
 import _ = require("lodash");
 
 import {Instruction} from "./Instruction"
@@ -14,6 +16,7 @@ import {Moustache} from "./Instructions/Moustache"
 import {MoustacheResolver} from "./Instructions/MoustacheResolver"
 import {Translate} from "./Instructions/Translate"
 import {Echo} from "./Instructions/Echo"
+import {Include} from "./Instructions/Include"
 
 const logger = new log("nhp");
 
@@ -22,6 +25,8 @@ export class Compiler {
     private static logicRegex = /^\?.+\?$/;
     _instructions: Array<Instruction> = [];
     private _nhp: NHP;
+    private _basePath: string;
+    private _filename?: string;
 
     // https://github.com/fb55/htmlparser2/blob/748d3da71dc664afb8357aabfe6c4a6f74644a0e/lib/Parser.js#L59
     private static voidElements = [
@@ -61,8 +66,10 @@ export class Compiler {
         return Compiler.voidElements.indexOf(el) > -1;
     }
 
-    constructor(nhp: NHP) {
+    constructor(nhp: NHP, basePath: string, filename?: string) {
         this._nhp = nhp;
+        this._basePath = basePath;
+        this._filename = filename;
     }
 
     private static compileText(text: string, compiler: Compiler, attrib: boolean = false) {
@@ -188,6 +195,60 @@ export class Compiler {
             source.on("end", onEnd);
             source.on("error", onError);
         }
+    }
+
+    /**
+     * Recursively inline any `<?include?>` directives whose file (and root, if
+     * given) are static string literals, by compiling the referenced file and
+     * splicing its instructions in place. Includes with dynamic expressions are
+     * left as-is and resolved at runtime instead.
+     */
+    public inlineIncludes(callback: (err?: Error) => void, seen?: Set<string>) {
+        const self = this;
+        const visited = seen || new Set<string>(self._filename ? [path.resolve(self._filename)] : []);
+        const processAt = function (index: number) {
+            if (index >= self._instructions.length) {
+                callback();
+                return;
+            }
+            const instruction = self._instructions[index];
+            if (instruction instanceof Include) {
+                const staticFile = instruction.resolveStaticFile(self._basePath);
+                if (staticFile !== undefined) {
+                    if (visited.has(staticFile)) {
+                        callback(new Error("Circular include detected: " + staticFile));
+                        return;
+                    }
+                    fs.readFile(staticFile, "utf8", function (err, content) {
+                        if (err) {
+                            callback(err);
+                            return;
+                        }
+                        const subCompiler = new Compiler(self._nhp, path.dirname(staticFile), staticFile);
+                        const nextVisited = new Set(visited);
+                        nextVisited.add(staticFile);
+                        subCompiler.compile(content, function (err?: Error) {
+                            if (err) {
+                                callback(err);
+                                return;
+                            }
+                            subCompiler.inlineIncludes(function (err?: Error) {
+                                if (err) {
+                                    callback(err);
+                                    return;
+                                }
+                                const inlined = subCompiler._instructions;
+                                self._instructions.splice(index, 1, ...inlined);
+                                processAt(index + inlined.length);
+                            }, nextVisited);
+                        });
+                    });
+                    return;
+                }
+            }
+            processAt(index + 1);
+        };
+        processAt(0);
     }
 
     public generateSource() {

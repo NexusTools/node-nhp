@@ -109,6 +109,8 @@ When iterating an object, `entry` has `key` and `value` properties:
 
 The `.nhp` extension is optional. Included templates share the same render locals and `env` object.
 
+When the include path is a plain string literal (as above), it is resolved and compiled directly into the including template at compile time, so no filesystem access or template lookup happens at render time. An include whose path is a dynamic expression (e.g. `<?include partial?>` where `partial` is a variable) can't be resolved until render time and is looked up then instead.
+
 ## Resolvers
 
 A resolver is an asynchronous named value provider. In a template, reference one with `{{#name}}`:

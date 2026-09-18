@@ -71,13 +71,23 @@ Compiles a template and returns its executable compiled function JavaScript stri
 
 Compiles a template and returns a standalone JavaScript Node.js module string with `(error, moduleSource)` or as a `Promise<string>`. The resulting code can be written to a `.js` file and imported with `require()`.
 
+Generated modules are self-contained: `<?include "literal/path"?>` directives are inlined into the module at compile time, and the module's own `render(locals)` / `renderToStream(locals, stream)` build their render context directly from `locals` without calling into `nhp` or any of its dependencies. `require("nhp")` only happens lazily, inside the specific pieces that inherently need a real `NHP` instance:
+
+| Feature | Why it needs `nhp` |
+| --- | --- |
+| `createTemplate(nhp?, options?)` | Builds a full `Template` (file watching, caching, tidy output) instead of the lightweight renderer. |
+| Dynamic `<?include expression?>` (a non-literal path) | Only resolvable at runtime through `nhp.template()`; static includes are inlined and never reach this path. |
+| `{{#resolverName}}` moustaches | Resolvers are registered per-instance with `installResolver()`, so one is required to look them up. |
+
+Passing `{ nhp: existingInstance }` as the `options` argument to the generated module's `render`/`renderToStream` reuses that instance's constants and resolvers instead of lazily creating a bare one.
+
 ### `NHP.Template.fromCompiled(filename, compiledScript, variables?, nhp?)`
 
 Creates a `Template` instance from a precompiled template script without requiring the original `.nhp` file on disk.
 
 ### `template.generateModule()` / `template.genModule()`
 
-Generates a standalone Node.js module string from an existing `Template` instance.
+Generates a standalone Node.js module string from an existing `Template` instance. See [Command line](cli.md) for the exact shape and behavior of the generated module.
 
 ### `nhp.__express()`
 
