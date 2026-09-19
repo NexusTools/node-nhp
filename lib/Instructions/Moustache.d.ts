@@ -5,4 +5,5 @@ export declare class Moustache implements Instruction {
     private _raw;
     constructor(source: string, attrib: boolean, raw: boolean);
     generateSource(): string;
+    callsFunction?: string;
 }

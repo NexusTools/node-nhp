@@ -12,6 +12,9 @@
             "jest"
         ]
     },
+    "exclude": [
+        "node_modules"
+    ],
     "include": [
         "lib/**.ts"
     ],

@@ -31,7 +31,9 @@ export class Map implements Instruction {
     }
 
     generateSource(): string {
-        return "__map(" + JSON.stringify(this._what) + ", " + JSON.stringify(this._at) + ", " + this._with + ");";
+        return "__$map(" + JSON.stringify(this._what) + ", " + JSON.stringify(this._at) + ", " + this._with + ");";
     }
 
+    callsFunction?: string = "__$map";
+    
 }

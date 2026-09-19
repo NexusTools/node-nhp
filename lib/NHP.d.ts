@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import { Instruction } from "./Instruction";
 import { Template } from "./Template";
 import { Compiler } from "./Compiler";
@@ -128,7 +127,6 @@ export declare class NHP {
      */
     genSource(filename: string): Promise<string>;
     genSource(filename: string, cb: (err?: Error, source?: string) => void): void;
-    genSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void;
     /**
      * Generate compiled JavaScript executable function source for a given NHP template.
      *
@@ -137,7 +135,6 @@ export declare class NHP {
      */
     genCompiledSource(filename: string): Promise<string>;
     genCompiledSource(filename: string, cb: (err?: Error, source?: string) => void): void;
-    genCompiledSource(filename: string, cb?: (err?: Error, source?: string) => void): Promise<string> | void;
     /**
      * Generate a Node.js JavaScript module for a given NHP template.
      *
@@ -146,10 +143,8 @@ export declare class NHP {
      */
     genModule(filename: string): Promise<string>;
     genModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
-    genModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void;
     generateModule(filename: string): Promise<string>;
     generateModule(filename: string, cb: (err?: Error, moduleSource?: string) => void): void;
-    generateModule(filename: string, cb?: (err?: Error, moduleSource?: string) => void): Promise<string> | void;
     /**
      * Render a NHP template and return HTML
      *
@@ -159,7 +154,6 @@ export declare class NHP {
      */
     render(filename: string, options: any): Promise<string>;
     render(filename: string, options: any, cb: (err?: Error, html?: string) => void): void;
-    render(filename: string, options: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void;
     /**
      * Render a NHP template to a stream
      *
@@ -170,9 +164,15 @@ export declare class NHP {
      */
     renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream): Promise<void>;
     renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
-    renderToStream(filename: string, locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void;
+    /**
+     * Stop file watchers owned by cached templates.
+     */
+    destroy(): void;
     /**
      * Create an express handler out of this NHP instance.
      */
-    __express(): any;
+    __express(): {
+        (filename: string, options: any): Promise<string>;
+        (filename: string, options: any, cb: (err?: Error, html?: string) => void): void;
+    };
 }

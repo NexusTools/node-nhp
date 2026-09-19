@@ -7,9 +7,8 @@ export class EndIf implements Instruction {
     constructor() {}
 
     generateSource(stackControl: StackControl, asyncContext: boolean): string {
-        if ((stackControl.pop({omitcb:true}) as any)['else'] || !asyncContext)
-            return "}}catch(e){__out.write(__error(e))}";
-        return "}else{__next()}}catch(e){__out.write(__error(e));__next()}"
+        stackControl.pop()
+        return "}}catch(e){__out.write(__error(e))}";
     }
 
 }

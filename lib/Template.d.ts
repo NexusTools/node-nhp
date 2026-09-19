@@ -1,4 +1,3 @@
-/// <reference types="node" />
 import events = require("events");
 import { NHP } from "./NHP";
 export declare class Template extends events.EventEmitter {
@@ -9,11 +8,11 @@ export declare class Template extends events.EventEmitter {
     private _source;
     private _compiledSource;
     private _compiledVariables;
-    private _compiledScript;
+    _compiledScript: any;
     private _dirname;
     private _filename;
-    private _compiler;
-    private _fswatcher;
+    private _compiler?;
+    private _fswatcher?;
     readonly variables: string[];
     private _cache;
     static fromCompiled(filename: string, compiledScript: any, variables?: string[], nhp?: NHP): Template;
@@ -26,7 +25,6 @@ export declare class Template extends events.EventEmitter {
      */
     render(locals: any): Promise<string>;
     render(locals: any, cb: (err?: Error, html?: string) => void): void;
-    render(locals: any, cb?: (err?: Error, html?: string) => void): Promise<string> | void;
     /**
      * Render this template to a stream.
      *
@@ -36,7 +34,6 @@ export declare class Template extends events.EventEmitter {
      */
     renderToStream(locals: any, stream: NodeJS.WritableStream): Promise<void>;
     renderToStream(locals: any, stream: NodeJS.WritableStream, cb: (err?: Error) => void): void;
-    renderToStream(locals: any, stream: NodeJS.WritableStream, cb?: (err?: Error) => void): Promise<void> | void;
     static encodeHTML(html: string, attr?: boolean): string;
     /**
      * Get the last successfully generated JavaScript source for this template.
@@ -52,6 +49,12 @@ export declare class Template extends events.EventEmitter {
     getCompiledSource(): string;
     /**
      * Generate a Node.js JavaScript module string for this template.
+     *
+     * The generated module is self-contained: `render`/`renderToStream` build their
+     * own minimal vmc from `locals` and never require "nhp". Only `createTemplate`,
+     * `__include` (for dynamic includes only, static includes are inlined at compile
+     * time) and `__resolver` need a real NHP instance, and they lazily `require("nhp")`
+     * only when actually invoked and no `options.nhp` was already supplied.
      *
      * @returns The module source code.
      */

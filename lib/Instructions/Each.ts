@@ -3,7 +3,7 @@
 import {Instruction,StackControl} from "../Instruction";
 
 export class Each implements Instruction {
-    readonly async = true;
+    readonly series = true;
     private _eachOf: string;
 
     constructor(eachOf: string) {
@@ -18,7 +18,7 @@ export class Each implements Instruction {
 
     generateSource(stackControl: StackControl): string {
         stackControl.push();
-        return "__each(" + this._eachOf + ", function(entry, __next) {";
+        return "__$each(await " + this._eachOf + ", function(entry) {";
     }
 
 }

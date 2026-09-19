@@ -4,4 +4,5 @@ export declare class Add implements Instruction {
     private _to;
     constructor(input: string);
     generateSource(): string;
+    callsFunction?: "__$add";
 }

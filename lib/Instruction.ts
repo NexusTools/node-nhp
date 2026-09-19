@@ -9,14 +9,14 @@ export interface StackControl {
  */
 export interface Instruction {
     /**
-     * Whether or not this instruction requires an async context.
-     */
-    async?: boolean;
-    /**
      * Whether or not this instruction uses stack control.
      * This can affect optimizations.
      */
     usesStackControl?: boolean;
+    /**
+     * Whether or not this instruction calls a function and the name of the function if applicable.
+     */
+    callsFunction?: string;
     /**
      * Generate JavaScript source for this Instruction.
      * 

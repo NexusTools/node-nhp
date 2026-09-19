@@ -22,7 +22,9 @@ export class Set implements Instruction {
     }
 
     generateSource(): string {
-        return "__set(" + JSON.stringify(this._what) + ", " + this._to + ");";
+        return "__$set(" + JSON.stringify(this._what) + ", " + this._to + ");";
     }
+
+    callsFunction?: string = "__$set";
 
 }

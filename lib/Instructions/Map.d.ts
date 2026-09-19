@@ -5,4 +5,5 @@ export declare class Map implements Instruction {
     private _with;
     constructor(input: string);
     generateSource(): string;
+    callsFunction?: string;
 }

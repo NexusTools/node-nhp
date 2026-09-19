@@ -10,7 +10,9 @@ export class Translate implements Instruction {
     }
 
     generateSource(): string {
-        return "__out.write(__(" + JSON.stringify(this._data) + "));";
+        return "__$out.write(__(" + JSON.stringify(this._data) + "));";
     }
+
+    callsFunction?: string = "__";
 
 }

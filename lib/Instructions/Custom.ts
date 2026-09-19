@@ -3,10 +3,8 @@
 import {Instruction} from "../Instruction";
 
 export class Custom implements Instruction {
-    async: boolean;
     generateSource: () => string;
-    constructor(generateSource: () => string, async = false) {
+    constructor(generateSource: () => string) {
         this.generateSource = generateSource;
-        this.async = async;
     }
 }

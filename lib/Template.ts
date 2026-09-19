@@ -6,14 +6,13 @@ import chokidar = require("chokidar");
 import events = require("events");
 import { Writable } from "stream";
 import crypto = require('crypto');
-import async = require("async");
 import path = require("path");
 import _ = require("lodash");
 import fs = require("fs");
 
 const logger = new log("nhp");
 
-var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "__next", "vmc", "env"];
+var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "async", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "__next", "vmc", "env"];
 
 import {NHP} from "./NHP";
 import {Compiler} from "./Compiler";
@@ -28,6 +27,127 @@ class BufferedWritable extends Writable {
         callback();
     }
 }
+// Virtual Machine Context (VMC) class for template rendering
+class VMC {
+    public __$env: Record<string, any> = {};
+    public __$out: NodeJS.WritableStream;
+    public __$filename: string;
+    public __$dirname: string;
+    public __$nhp: NHP;
+    public _!: typeof _;
+    constructor(out: NodeJS.WritableStream, filename: string, nhp: NHP) {
+        this.__$out = out;
+        this.__$filename = filename;
+        this.__$dirname = path.dirname(filename);
+        this.__$nhp = nhp;
+    }
+    // TODO: Implement Translate Support
+    __(text: String): String{
+        return text;
+    }
+    __$proxy(what: string) {
+        const vmc = this
+        return new Proxy({}, {
+            get(_, prop) {
+                const v = vmc.__$env[what]
+                if (v == undefined) return undefined;
+                const val = v[prop]
+                if (val instanceof Function)
+                    return function (...args: any[]) {
+                        return val.apply(v, args)
+                    }
+                return val;
+            }
+        })
+    }
+    async __$series(tasks: (() => any | Promise<any>)[]): Promise<void>{
+        for(const task of tasks)
+            await task();
+    }
+    async __$each(eachOf: any, iterator: (entry: any) => Promise<any>): Promise<void>{
+        if (_.isArray(eachOf))
+            for (const item of eachOf)
+                await iterator(item);
+        else if (_.isObject(eachOf))
+            for(const key in eachOf) 
+                await iterator({ "key": key, "value": (eachOf as Record<string, any>)[key] });
+        else
+            return Promise.reject(new Error("Invalid eachOf argument"));
+    }
+    __$add(to: string, what: any) {
+        var arr = this.__$env[to];
+        if (!_.isArray(arr))
+            this.__$env[to] = arr = [];
+        arr.push(what);
+    }
+    __$set(what: string, to: any) {
+        this.__$env[what] = to;
+    }
+    __$map(what: string, at: string, to: any) {
+        var map = this.__$env[what];
+        if (!_.isObject(map))
+            this.__$env[what] = map = {};
+        map[at] = to;
+    }
+    __$get(what: string) {
+        return this.__$env[what];
+    }
+    __$error(err: any, attr: any = false, triple: any = false) {
+        err = "" + err;
+        if (attr) {
+            if (triple)
+                return encodeURIComponent(err).replace("%20", "+");
+            return Template.encodeHTML(err, true);
+        }
+        return "<error>" + Template.encodeHTML(err) + "</error>";
+    }
+    __$include(file: any, _cb: any, root?: string) {
+        const cb = (err?: Error) => {
+            if (err)
+                this.__$out.write(this.__$error(err));
+            _cb();
+        }
+        var template = this.__$nhp.template(path.resolve(root || this.__$dirname, file));
+        const compiledScript = template._compiledScript;
+        if (compiledScript)
+            compiledScript(this, cb);
+        else {
+            var onCompiled: Function, onError: Function;
+            template.once("compiled", onCompiled = () => {
+                template.removeListener("compiled", onCompiled as any);
+                template.removeListener("error", onError as any);
+                if (template._compiledScript)
+                    template._compiledScript(this, cb);
+                else {
+                    this.__$out.write(this.__$error(new Error("Template compiled emitted, but implementation is missing")));
+                    cb();
+                }
+            });
+            template.once("error", onError = (err: Error) => {
+                template.removeListener("compiled", onCompiled as any);
+                template.removeListener("error", onError as any);
+                this.__$out.write(this.__$error(err));
+                logger.warning(err);
+                cb();
+            });
+        }
+    }
+    __$resolver(name: string, callback: Function) {
+        this.__$nhp.resolver(name)(callback);
+    }
+    __$string(data: string, attr: boolean = false, triple: boolean = false) {
+        data = "" + data;
+        if (attr) {
+            if (triple)
+                return encodeURIComponent(data).replace("%20", "+");
+            return Template.encodeHTML(data, true);
+        } else if (triple)
+            return data;
+        return Template.encodeHTML(data);
+    }
+    public __$encode!: (data: string, attr?: boolean, triple?: boolean) => string;
+}
+VMC.prototype._ = _;
 export class Template extends events.EventEmitter {
     private static echoElements = /(title|body|error)/;
     private static rawElements = /(textarea|script|style|pre)/;
@@ -37,7 +157,7 @@ export class Template extends events.EventEmitter {
     private _source!: string;
     private _compiledSource!: string;
     private _compiledVariables!: string[];
-    private _compiledScript!: any;
+    public _compiledScript!: any;
     private _dirname: string;
     private _filename: string;
     private _compiler?: Compiler;
@@ -549,24 +669,16 @@ module.exports = render;
 
                               var first = 1;
                               const basename = path.basename(self._filename);
-                              var modifiedSource = "(function tmpl_" + basename.replace(/\W+/g, "_") + "(vmc, __next) {const env=vmc.env;var ";
+                              var modifiedSource = "(async function tmpl_" + basename.replace(/\W+/g, "_") + "(vmc, __next) {const env=vmc.__$env;const ";
                               variables.forEach(function (variable) {
                                 if (first)
                                   first = 0;
                                 else
                                   modifiedSource += ", ";
-                                modifiedSource += variable;
+                                modifiedSource += variable + "=vmc.__$proxy(" + JSON.stringify(variable) + ");"
                               });
                               first = 1;
-                              modifiedSource += ";const __updateVars = function() {";
-                              variables.forEach(function (variable) {
-                                if (first)
-                                  first = 0;
-                                else
-                                  modifiedSource += ";";
-                                modifiedSource += variable + "=" + JSON.stringify(variable) + " in vmc?vmc." + variable + " : env." + variable;
-                              });
-                              modifiedSource += "};__updateVars();";
+                              modifiedSource += ";";
                               modifiedSource += self._source + "})\n//# sourceURL=" + path.basename(self._filename) + ".js";
                               self._compiledScript = eval(self._compiledSource = modifiedSource);
                               (self as any).variables = variables;
@@ -611,13 +723,6 @@ module.exports = render;
         if (this._compiledScript instanceof Error)
             throw this._compiledScript;
 
-        var vmc: {
-            env: any,
-            __next: Function,
-            __out: htmlparser2.Parser,
-            [key: string]: any
-        };
-
 //        if(context && context.cache) {
 //            var cache: string;
 //            if(context.cache === true)
@@ -645,12 +750,8 @@ module.exports = render;
 //            context.cache == true;
 //        }
 
-        vmc = {} as any;
-        _.assign(vmc, this._nhp.constants);
-        vmc.env = vmc.env || {};
-
-        var self = this;
         var options = this._nhp.options;
+        var __out: NodeJS.WritableStream
         if (options.tidyOutput) {
             var realOut = out, parser: htmlparser2.Parser;
             var openElements: string[] = [];
@@ -694,7 +795,7 @@ module.exports = render;
                     endSpace = _endSpace;
                 }
             }
-            parser = vmc.__out = new htmlparser2.Parser({
+            parser = __out = new htmlparser2.Parser({
                 onopentag: function (name, attribs) {
                     dumpBuffer();
                     openElements.push(name);
@@ -741,7 +842,7 @@ module.exports = render;
                 onerror: function (err) {
                     logger.warning(err);
                     callback(err);
-                    callback = function () {};
+                    callback = function () { };
                 },
                 onend: function () {
                     dumpBuffer();
@@ -749,111 +850,10 @@ module.exports = render;
                 }
             }, { decodeEntities: false }) as any;
         } else
-            vmc.__out = out as any;
-        vmc._ = _;
-        vmc.__ = function (text: String): String{
-            return text;
-        };
-        vmc.__series = async.series;
-        vmc.__dirname = this._dirname;
-        vmc.__filename = this._filename;
-        vmc.__each = function (eachOf: any, iterator: (entry: any, callback: Function) => void, callback: (err?: Error | null) => void) {
-            var calls = 0;
-            if (_.isArray(eachOf)) {
-                if (eachOf.length > 50)
-                    async.eachSeries(eachOf, function (entry: any, callback: Function) {
-                        if (!(calls++ % 50))
-                            process.nextTick(function () {
-                                iterator(entry, callback);
-                            });
-                        else
-                            iterator(entry, callback);
-                    }, callback);
-                else
-                    async.eachSeries(eachOf, iterator, callback);
-            } else if (_.isObject(eachOf)) {
-                const object = eachOf as {[key: string]: any};
-                async.eachSeries(_.keys(eachOf), function (key, callback) {
-                    iterator({
-                        "key": key,
-                        "value": object[key]
-                    }, callback);
-                }, callback);
-            } else
-                callback(); // Silently fail
-        };
-        vmc.__add = function (to: string, what: any) {
-            var arr = vmc.env[to];
-            if (!_.isArray(arr))
-                vmc.env[to] = arr = [];
-            arr.push(what);
-        };
-        vmc.__set = function (what: string, to: any) {
-            vmc.env[what] = to;
-        };
-        vmc.__map = function (what: string, at: string, to: any) {
-            var map = vmc.env[what];
-            if (!_.isObject(map))
-                vmc.env[what] = map = {};
-            map[at] = to;
-        };
-        vmc.__get = function (what: string) {
-            return vmc.env[what];
-        };
-        vmc.__error = function (err: any, attr: any, triple: any) {
-            err = "" + err;
-            if (attr) {
-                if (triple)
-                    return encodeURIComponent(err).replace("%20", "+");
-                return Template.encodeHTML(err, true);
-            }
-            return "<error>" + Template.encodeHTML(err) + "</error>";
-        }
-        vmc.__include = function (file: any, _cb: any, root?: string) {
-            const cb = function(err?: Error) {
-                if (err)
-                    vmc.__out.write(vmc.__error(err));
-                _cb();
-            }
-            var template = self._nhp.template(path.resolve(root || self._dirname, file));
-            const compiledScript = template._compiledScript;
-            if (compiledScript)
-                compiledScript(vmc, cb);
-            else {
-                var onCompiled: Function, onError: Function;
-                template.once("compiled", onCompiled = function () {
-                    template.removeListener("compiled", onCompiled as any);
-                    template.removeListener("error", onError as any);
-                    if (template._compiledScript)
-                        template._compiledScript(vmc, cb);
-                    else {
-                        vmc.__out.write(vmc.__error(new Error("Template compiled emitted, but implementation is missing")));
-                        cb();
-                    }
-                });
-                template.once("error", onError = function (err: Error) {
-                    template.removeListener("compiled", onCompiled as any);
-                    template.removeListener("error", onError as any);
-                    out.write(vmc.__error(err));
-                    logger.warning(err);
-                    cb();
-                });
-            }
-        }
-        vmc.__encode = Template.encodeHTML;
-        vmc.__resolver = function (name: string, callback: Function) {
-            self._nhp.resolver(name)(callback);
-        }
-        vmc.__string = function (data: string, attr: boolean, triple: boolean) {
-            data = "" + data;
-            if (attr) {
-                if (triple)
-                    return encodeURIComponent(data).replace("%20", "+");
-                return Template.encodeHTML(data, true);
-            } else if (triple)
-                return data;
-            return Template.encodeHTML(data);
-        }
+            __out = out as any;
+
+        const vmc = new VMC(__out, this._filename, this._nhp);
+        _.assign(vmc, this._nhp.constants);
         _.assign(vmc, context);
 
         this._compiledScript(vmc, function(err?: Error) {
@@ -870,3 +870,4 @@ module.exports = render;
             this._fswatcher.close();
     }
 }
+VMC.prototype.__$encode = Template.encodeHTML

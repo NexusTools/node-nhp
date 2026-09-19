@@ -20,14 +20,14 @@ export class Moustache implements Instruction {
     }
 
     generateSource(): string {
-        var source = "try{__out.write(__string(" + this._source;
+        var source = "try{__$out.write(__$string(await " + this._source;
         if (this._attrib) {
             source += ",true";
             if (this._raw)
                 source += ",true";
         } else if (this._raw)
             source += ",false,true";
-        source += "))}catch(e){__out.write(__error(e";
+        source += "))}catch(e){__$out.write(__$error(e";
         if (this._attrib) {
             source += ",true";
             if (this._raw)
@@ -38,4 +38,7 @@ export class Moustache implements Instruction {
         return source
     }
 
+    callsFunction?: string = "__$string";
+
+    
 }

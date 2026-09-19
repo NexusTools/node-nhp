@@ -18,7 +18,7 @@ function literalStringValue(expr: string): string | undefined {
 }
 
 export class Include implements Instruction {
-    readonly async = true;
+    readonly series = true;
     private _source: string;
     private _root?: string;
 
@@ -62,9 +62,8 @@ export class Include implements Instruction {
     }
 
     generateSource(): string {
-        var source = "__include(";
+        var source = "await __$include(";
         source += this._source;
-        source += ", __next";
         if (this._root) {
             source += ", ";
             source += this._root;

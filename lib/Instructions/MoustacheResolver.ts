@@ -3,7 +3,7 @@
 import {Instruction} from "../Instruction";
 
 export class MoustacheResolver implements Instruction {
-    readonly async = true;
+    readonly series = true;
     private _key: string;
     private _attrib: boolean;
     private _raw: boolean;
@@ -15,7 +15,7 @@ export class MoustacheResolver implements Instruction {
     }
 
     generateSource(): string {
-        var source = "try{__resolver(" + JSON.stringify(this._key) + ", function(err, value){try{if(err){throw err;};__out.write(__string(value";
+        var source = "try{__$resolver(" + JSON.stringify(this._key) + ", function(err, value){try{if(err){throw err;};__out.write(__string(value";
         if (this._attrib) {
             source += ",true";
             if (this._raw)
@@ -39,5 +39,7 @@ export class MoustacheResolver implements Instruction {
         source += "));__next();};";
         return source
     }
+
+    callsFunction?: string = "__$resolver";
 
 }

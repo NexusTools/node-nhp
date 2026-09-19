@@ -293,7 +293,7 @@ export class Compiler {
         var async = false;
         try {
             this._instructions.forEach(function (instruction: Instruction) {
-                if (instruction.async)
+                if (instruction.series)
                     throw true;
             });
         } catch(e) {
@@ -329,7 +329,7 @@ export class Compiler {
             source += instructionSource;
             if (!frame.pushed) {
                 if (async) {
-                    if (!instruction.async && !frame.data.omitcb)
+                    if (!instruction.series && !frame.data.omitcb)
                         source += "__next()";
                     source += "}";
                 }
@@ -352,7 +352,7 @@ export class Compiler {
         var async = false;
         var optimized: Instruction[] = [];
         this._instructions.forEach(function (instruction) {
-            async = async || !!instruction.async;
+            async = async || !!instruction.series;
             if (instruction instanceof Echo)
                 cBuffer += instruction._data;
             else {
@@ -380,7 +380,7 @@ export class Compiler {
                 }
             }
             this._instructions.forEach(function (instruction) {
-                if (instruction.async || instruction.usesStackControl) {
+                if (instruction.series || instruction.usesStackControl) {
                     dumpSyncStack();
                     optimized.push(instruction);
                 } else

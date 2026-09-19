@@ -10,7 +10,7 @@ export class Echo implements Instruction {
     }
 
     generateSource(): string {
-        return "__out.write(" + JSON.stringify(this._data) + ");";
+        return "__$out.write(" + JSON.stringify(this._data) + ");";
     }
 
 }

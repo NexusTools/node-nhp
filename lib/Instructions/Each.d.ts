@@ -1,6 +1,6 @@
 import { Instruction, StackControl } from "../Instruction";
 export declare class Each implements Instruction {
-    readonly async: boolean;
+    readonly series = true;
     private _eachOf;
     constructor(eachOf: string);
     generateSource(stackControl: StackControl): string;
