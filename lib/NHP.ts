@@ -29,7 +29,6 @@ import {Echo} from "./Instructions/Echo";
 import {Translate} from "./Instructions/Translate";
 
 import {Moustache} from "./Instructions/Moustache";
-import {MoustacheResolver} from "./Instructions/MoustacheResolver";
 
 export interface Processor {
     (data: string): Instruction;
@@ -49,7 +48,7 @@ export class NHP {
      * References to the built in Instructions
      */
     public static readonly Instructions = {
-        Set, Add, Map, Exec, JSON, Each, Done, If, ElseIf, Else, EndIf, Include, Moustache, MoustacheResolver, Echo, Translate, Custom
+        Set, Add, Map, Exec, JSON, Each, Done, If, ElseIf, Else, EndIf, Include, Moustache, Echo, Translate, Custom
     };
     
     private static defaults: NHPOptions = {
@@ -104,8 +103,6 @@ export class NHP {
             return new Include(file);
         }
     };
-    private resolvers: any;
-
     public static create(constants: Object) {
         return new NHP(constants);
     }
@@ -116,9 +113,6 @@ export class NHP {
 
         Object.defineProperties(this, {
             processors: {
-                value: {}
-            },
-            resolvers: {
                 value: {}
             },
             templates: {
@@ -150,17 +144,6 @@ export class NHP {
         throw new Error("No processor found with name `" + name + "`");
     }
 
-    public resolver(name: string): any {
-        const resolver = this.resolvers[name];
-        if (resolver)
-            return resolver;
-        throw new Error("No resolver found with name `" + name + "`");
-    }
-
-    public installResolver(name: string, resolver: Function) {
-        this.resolvers[name] = resolver;
-    }
-    
     /**
      * Install a processor for key.
      * 

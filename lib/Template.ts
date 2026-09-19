@@ -13,7 +13,7 @@ import fs = require("fs");
 const logger = new log("nhp");
 
 var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "async", "await", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "e", "__next", "vmc", "env"];
-var VMC_MEMBERS = new Set(["__", "_", "__out", "__$out", "__$each", "__$add", "__$set", "__$map", "__$get", "__$error", "__$include", "__$resolver", "__$string", "__$encode"]);
+var VMC_MEMBERS = new Set(["__", "_", "__out", "__$out", "__$each", "__$add", "__$set", "__$map", "__$get", "__$error", "__$include", "__$string", "__$encode"]);
 var ENV_VALUES = new Set(["__filename", "__dirname"]);
 
 import {NHP} from "./NHP";
@@ -137,26 +137,6 @@ class VMC {
         if (!template._compiledScript)
             throw new Error("Template compiled emitted, but implementation is missing");
         await template._compiledScript(this);
-    }
-    async __$resolver(name: string): Promise<any> {
-        const resolver = this.__$nhp.resolver(name);
-        return new Promise((resolve, reject) => {
-            var settled = false;
-            const callback = (err?: Error, value?: any) => {
-                if (settled) return;
-                settled = true;
-                if (err) reject(err); else resolve(value);
-            };
-            try {
-                const result = resolver(callback);
-                if (result && typeof result.then === "function")
-                    result.then((value: any) => callback(undefined, value), callback);
-                else if (result !== undefined)
-                    callback(undefined, result);
-            } catch (e) {
-                callback(e as Error);
-            }
-        });
     }
     __$string(data: string, attr: boolean = false, triple: boolean = false) {
         data = "" + data;
@@ -327,7 +307,7 @@ export class Template extends events.EventEmitter {
      * The generated module is self-contained: `render`/`renderToStream` build their
      * own minimal vmc from `locals` and never require "nhp". Only `createTemplate`,
      * `__include` (for dynamic includes only, static includes are inlined at compile
-     * time) and `__resolver` need a real NHP instance, and they lazily `require("nhp")`
+     * time) need a real NHP instance, and it lazily `require("nhp")`
      * only when actually invoked and no `options.nhp` was already supplied.
      *
      * @returns The module source code.
@@ -339,10 +319,10 @@ export class Template extends events.EventEmitter {
         }
         const variablesJson = JSON.stringify(this.variables || []);
         const calledFunctions = new Set(this._calledFunctions);
-        if (calledFunctions.has("__$resolver"))
-            calledFunctions.add("__$string");
-        const usesProxy = compiledSource.indexOf("__$proxy(") > -1;
         const usesInclude = calledFunctions.has("__$include");
+        if (usesInclude)
+            ["__", "__$each", "__$add", "__$set", "__$map", "__$get", "__$encode", "__$string"].forEach((helper) => calledFunctions.add(helper));
+        const usesProxy = usesInclude || compiledSource.indexOf("__$proxy(") > -1;
         const proxySource = usesProxy ? `
 function createProxy(vmc, what) {
     return new Proxy(function () {}, {
@@ -405,36 +385,6 @@ async function includeTemplate(vmc, file, root) {
     await template._compiledScript(vmc);
 }
 ` : "";
-        const resolverSource = calledFunctions.has("__$resolver") ? `
-async function resolveNamed(vmc, name) {
-    if (!vmc.__$nhp) {
-        const NHP = require("nhp");
-        vmc.__$nhp = new NHP();
-    }
-    var resolver = vmc.__$nhp.resolver(name);
-    return new Promise(function (resolve, reject) {
-        var settled = false;
-        function callback(err, value) {
-            if (settled)
-                return;
-            settled = true;
-            if (err)
-                reject(err);
-            else
-                resolve(value);
-        }
-        try {
-            var result = resolver(callback);
-            if (result && typeof result.then === "function")
-                result.then(function (value) { callback(undefined, value); }, callback);
-            else if (result !== undefined)
-                callback(undefined, result);
-        } catch (err) {
-            callback(err);
-        }
-    });
-}
-` : "";
         const vmcHelpers = [
             `get __out() { return this.__$out; }`,
             `get _() { return this.__$env._; }`,
@@ -448,8 +398,7 @@ async function resolveNamed(vmc, name) {
             calledFunctions.has("__$get") ? `__$get: function (what) { return this.__$env[what]; }` : "",
             calledFunctions.has("__$encode") ? `__$encode: encodeHTML` : "",
             calledFunctions.has("__$string") ? `__$string: function (data, attr, triple) { data = "" + data; if (attr) { if (triple) return encodeURIComponent(data).replace("%20", "+"); return encodeHTML(data, true); } if (triple) return data; return encodeHTML(data); }` : "",
-            usesInclude ? `__$include: function (file, root) { return includeTemplate(this, file, root); }` : "",
-            calledFunctions.has("__$resolver") ? `__$resolver: function (name) { return resolveNamed(this, name); }` : ""
+            usesInclude ? `__$include: function (file, root) { return includeTemplate(this, file, root); }` : ""
         ].filter(Boolean).join(",\n    ");
         return `"use strict";
 ${usesInclude ? `const path = require("path");` : ""}
@@ -466,7 +415,7 @@ function encodeHTML(html, attr) {
     return html;
 }
 
-${proxySource}${eachSource}${includeSource}${resolverSource}
+${proxySource}${eachSource}${includeSource}
 
 const sharedVmcImpl = {
     ${vmcHelpers}

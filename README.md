@@ -3,12 +3,12 @@
 node-nhp
 --------
 node-nhp is an HTML templating language that uses a variant of moustache syntax and processing-instruction tags for control flow and operations.
-Templates compile to async JavaScript functions, so expressions, directives, resolvers, and loops can await promises.
+Templates compile to async JavaScript functions, so expressions, directives, and loops can await promises.
 
 documentation
 -------------
 - [Getting started](docs/getting-started.md): installation, rendering, and Express integration.
-- [Template language](docs/template-language.md): promise-aware expressions, directives, includes, loops, and resolvers.
+- [Template language](docs/template-language.md): promise-aware expressions, directives, includes, and loops.
 - [API reference](docs/api.md): the `NHP` and `Template` APIs, options, and lifecycle.
 - [Command line](docs/cli.md): compiling `.nhp` files from a package script or terminal.
 

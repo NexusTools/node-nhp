@@ -6,7 +6,7 @@ NHP compiles HTML-oriented templates into asynchronous Node.js render functions.
 
 - [Getting started](getting-started.md) covers installation and the smallest useful render flow.
 - [Template language](template-language.md) is the syntax reference for expressions and directives.
-- [API reference](api.md) documents `NHP`, `Template`, options, resolvers, and processors.
+- [API reference](api.md) documents `NHP`, `Template`, options, and processors.
 - [Command line](cli.md) documents the `nhp` binary for build scripts.
 
 ## Requirements

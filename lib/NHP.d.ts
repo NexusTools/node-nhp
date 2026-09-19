@@ -17,7 +17,6 @@ import { Include } from "./Instructions/Include";
 import { Echo } from "./Instructions/Echo";
 import { Translate } from "./Instructions/Translate";
 import { Moustache } from "./Instructions/Moustache";
-import { MoustacheResolver } from "./Instructions/MoustacheResolver";
 export interface Processor {
     (data: string): Instruction;
 }
@@ -46,7 +45,6 @@ export declare class NHP {
         EndIf: typeof EndIf;
         Include: typeof Include;
         Moustache: typeof Moustache;
-        MoustacheResolver: typeof MoustacheResolver;
         Echo: typeof Echo;
         Translate: typeof Translate;
         Custom: typeof Custom;
@@ -59,7 +57,6 @@ export declare class NHP {
     static defaultProcessors: {
         [index: string]: Processor;
     };
-    private resolvers;
     static create(constants: Object): NHP;
     constructor(constants?: any, options?: NHPOptions);
     /**
@@ -69,8 +66,6 @@ export declare class NHP {
      * @param data The data to pass to the processor
      */
     processingInstruction(name: string, data: string): Instruction;
-    resolver(name: string): any;
-    installResolver(name: string, resolver: Function): void;
     /**
      * Install a processor for key.
      *

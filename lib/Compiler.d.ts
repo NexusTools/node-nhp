@@ -1,7 +1,6 @@
 import { Instruction } from "./Instruction";
 import { NHP } from "./NHP";
 export declare class Compiler {
-    private static resolverRegex;
     private static logicRegex;
     _instructions: Array<Instruction>;
     private _nhp;

@@ -61,9 +61,8 @@ Compiled modules are self-contained: `renderPage(locals)` and `renderPage.render
 
 - `renderPage.createTemplate(nhp?, options?)` — builds a full `Template` instance (file watching, caching, etc.) instead of the lightweight self-contained renderer.
 - A dynamic `<?include expression?>` whose file isn't a plain string literal. Includes with a literal path (e.g. `<?include "partials/header"?>`) are inlined into the compiled module at compile time and never touch `nhp`.
-- A named resolver moustache, e.g. `{{#currentUser}}`, since resolvers are registered on an `NHP` instance via `installResolver()`.
 
-Pass an existing instance with `renderPage(locals, { nhp })` (or `renderPage.renderToStream(locals, stream, { nhp })`) to reuse its constants and registered resolvers instead of lazily creating a bare one.
+Pass an existing instance with `renderPage(locals, { nhp })` (or `renderPage.renderToStream(locals, stream, { nhp })`) to reuse its constants instead of lazily creating a bare one.
 
 Generated modules define one shared VMC prototype containing only helper methods required by the compiled instructions. Each render creates a lightweight object with `Object.create(sharedVmcImpl)` and assigns only its environment, output, paths, and optional NHP instance. Generated modules write raw generated output and do not include NHP's tidy-output parser.
 

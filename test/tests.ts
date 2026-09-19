@@ -118,6 +118,91 @@ describe('api', () => {
 
         await expect(render(template, {})).resolves.toContain("dynamic partial content");
     });
+    it('exposes variables set by a static include to its parent', async () => {
+        const template = await compiledTemplate(new NHP(), "include-set-static-parent.nhp");
+        expect(template.getSource()).not.toContain("__$include(");
+
+        await expect(render(template, {})).resolves.toContain("<p>set by child</p>");
+    });
+    it('exposes variables set by a dynamic include to its parent', async () => {
+        const template = await compiledTemplate(new NHP(), "include-set-dynamic-parent.nhp");
+        expect(template.getSource()).toContain("__$include(");
+
+        await expect(render(template, { partialName: "include-set-child" })).resolves.toContain("<p>set by child</p>");
+    });
+    it('inlines multiple levels of nested static includes', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-nested-a.nhp");
+        const source = template.getSource();
+        expect(source).not.toContain("__$include(");
+
+        const html = await render(template, {});
+        expect(html).toContain("level B");
+        expect(html).toContain("level C");
+    });
+    it('inlines repeated static includes of the same file as siblings', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-repeated.nhp");
+        expect(template.getSource()).not.toContain("__$include(");
+
+        const html = await render(template, {});
+        expect(html.match(/<span>level C<\/span>/g) || []).toHaveLength(2);
+    });
+    it('resolves static includes relative to the including file\'s own directory', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-dir-entry.nhp");
+        expect(template.getSource()).not.toContain("__$include(");
+
+        const html = await render(template, {});
+        expect(html).toContain("dir partial C");
+        expect(html).toContain("dir partial D");
+    });
+    it('detects a template that statically includes itself', async () => {
+        const nhp = new NHP();
+        await expect(compiledTemplate(nhp, "self-include.nhp")).rejects.toThrow(/Circular include detected/);
+    });
+    it('detects circular static includes across multiple files', async () => {
+        const nhp = new NHP();
+        await expect(compiledTemplate(nhp, "circular-a.nhp")).rejects.toThrow(/Circular include detected/);
+    });
+    it('resolves dynamic includes to different files based on render locals', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "dynamic-include-variable.nhp");
+        expect(template.getSource()).toContain("__$include(");
+
+        await expect(render(template, { partialName: "dynamic-target-a" })).resolves.toContain("target A");
+        await expect(render(template, { partialName: "dynamic-target-b" })).resolves.toContain("target B");
+    });
+    it('rejects rendering when a dynamic include target does not exist', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "dynamic-include-variable.nhp");
+
+        await expect(render(template, { partialName: "does-not-exist" })).rejects.toThrow(/ENOENT/);
+    });
+    it('generates a module that lazily requires nhp to resolve a dynamic include', async () => {
+        const nhp = new NHP();
+        instances.add(nhp);
+        const template = await compiledTemplate(nhp, "dynamic-include-variable.nhp");
+        const moduleSource = template.generateModule();
+        expect(moduleSource).toContain("async function includeTemplate");
+        expect(moduleSource).toContain('require("nhp")');
+
+        const directory = fs.mkdtempSync(path.join(__dirname, ".nhp-dynamic-include-mod-"));
+        const moduleFile = path.join(directory, "dynamic-include.js");
+        fs.writeFileSync(moduleFile, moduleSource, "utf8");
+        fs.copyFileSync(path.resolve(__dirname, "dynamic-target-a.nhp"), path.join(directory, "dynamic-target-a.nhp"));
+        fs.copyFileSync(path.resolve(__dirname, "dynamic-target-b.nhp"), path.join(directory, "dynamic-target-b.nhp"));
+        try {
+            const generated = require(moduleFile);
+            await expect(generated({ partialName: "dynamic-target-a" }, { nhp })).resolves.toContain("target A");
+            const childWithHelpers = await generated({ partialName: "dynamic-target-b" }, { nhp });
+            expect(childWithHelpers).toContain("target B");
+            expect(childWithHelpers).toContain("<span>one</span><span>two</span>");
+            expect(childWithHelpers).toContain("<strong>value</strong>");
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
     it('renders directives, escaping, and object iteration', async () => {
         const template = await compiledTemplate(new NHP(), "comprehensive.nhp");
         const html = await render(template, {
@@ -135,19 +220,6 @@ describe('api', () => {
         expect(html).toContain("first,second");
         expect(html).toContain('["first","second"]|exec');
         expect(html).toContain("first=one;second=two;");
-    });
-    it('renders asynchronous resolver values with escaping', async () => {
-        const nhp = new NHP();
-        nhp.installResolver("lookup", (callback: Function) => process.nextTick(() => callback(undefined, "<resolved>")));
-        const template = await compiledTemplate(nhp, "test.nhp");
-
-        await expect(render(template, {
-            platform: "nodejs",
-            title: "Many people",
-            entries: [],
-            html: "",
-            name: false
-        })).resolves.toContain("&lt;resolved&gt;");
     });
     it('awaits promises returned by moustache expressions', async () => {
         const filename = path.resolve(__dirname, "async-self.nhp");

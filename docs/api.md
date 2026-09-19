@@ -81,9 +81,8 @@ Each generated module defines one `sharedVmcImpl` prototype. The compiler uses e
 | --- | --- |
 | `createTemplate(nhp?, options?)` | Builds a full `Template` (file watching, caching, tidy output) instead of the lightweight renderer. |
 | Dynamic `<?include expression?>` (a non-literal path) | Only resolvable at runtime through `nhp.template()`; static includes are inlined and never reach this path. |
-| `{{#resolverName}}` moustaches | Resolvers are registered per-instance with `installResolver()`, so one is required to look them up. |
 
-Passing `{ nhp: existingInstance }` as the `options` argument to the generated module's `render`/`renderToStream` reuses that instance's constants and resolvers instead of lazily creating a bare one.
+Passing `{ nhp: existingInstance }` as the `options` argument to the generated module's `render`/`renderToStream` reuses that instance's constants instead of lazily creating a bare one.
 
 ### `NHP.Template.fromCompiled(filename, compiledScript, variables?, nhp?)`
 
@@ -108,20 +107,6 @@ Returns a function compatible with Express's view-engine signature.
 | `assignConstants(values)` | Merges values into the constant context. |
 
 ## Extensions
-
-### Resolvers
-
-`installResolver(name, resolver)` registers an asynchronous provider for `{{#name}}`. A resolver may receive an error-first callback, return a value, or return a promise:
-
-```js
-nhp.installResolver("buildId", (callback) => {
-    callback(undefined, process.env.BUILD_ID);
-});
-
-nhp.installResolver("currentUser", async () => {
-    return await loadCurrentUser();
-});
-```
 
 ### Processors
 

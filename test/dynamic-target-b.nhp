@@ -1,0 +1,2 @@
+<?set values []?><?add values "one"?><?add values "two"?><?map details "key" "value"?>
+<p>target B</p><?each env.values?><span>{{entry}}</span><?done?><strong>{{env.details.key}}</strong>

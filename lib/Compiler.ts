@@ -13,7 +13,6 @@ import {NHP} from "./NHP"
 // Instructions
 import {Bundle} from "./Instructions/Bundle"
 import {Moustache} from "./Instructions/Moustache"
-import {MoustacheResolver} from "./Instructions/MoustacheResolver"
 import {Translate} from "./Instructions/Translate"
 import {Echo} from "./Instructions/Echo"
 import {Include} from "./Instructions/Include"
@@ -21,7 +20,6 @@ import {Include} from "./Instructions/Include"
 const logger = new log("nhp");
 
 export class Compiler {
-    private static resolverRegex = /^\#/;
     private static logicRegex = /^\?.+\?$/;
     _instructions: Array<Instruction> = [];
     private _nhp: NHP;
@@ -94,10 +92,7 @@ export class Compiler {
             }
 
             var moustache = text.substring(next + size, end);
-            if (Compiler.resolverRegex.test(moustache))
-                compiler._instructions.push(new MoustacheResolver(moustache.substring(1), attrib, raw));
-            else
-                compiler._instructions.push(new Moustache(moustache, attrib, raw));
+            compiler._instructions.push(new Moustache(moustache, attrib, raw));
             at = end + size;
         }
         if (at < text.length) {

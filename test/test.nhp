@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html><?set title "Many people"?><?include "head"?><body>
     {{name || "Father Harrington"}}
-    {{#lookup}} {{Date.now()}}
+    {{Date.now()}}
 
 <?if Date.now() < 200?>
     <?set type "Juggler ^__^"?>
