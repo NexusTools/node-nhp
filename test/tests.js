@@ -150,8 +150,8 @@ describe('api', () => {
         const nhp = new NHP_1.NHP();
         const template = yield compiledTemplate(nhp, "include-repeated.nhp");
         const source = template.getSource();
-        expect(source.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(1);
-        expect(source.match(/await __\$partial0\(\);/g) || []).toHaveLength(2);
+        expect(source.match(/__\$partials\["__\$partial\d+"\]=async function\(\)\{/g) || []).toHaveLength(1);
+        expect(source.match(/await __\$partials\["__\$partial0"\]\(\);/g) || []).toHaveLength(2);
         expect(source.match(/level C/g) || []).toHaveLength(1);
     }));
     it('reuses one partial function when the same file is included at different nesting levels', () => __awaiter(void 0, void 0, void 0, function* () {
@@ -159,7 +159,7 @@ describe('api', () => {
         const template = yield compiledTemplate(nhp, "include-shared.nhp");
         const source = template.getSource();
         expect(source).not.toContain("__$include(");
-        expect(source.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(2);
+        expect(source.match(/__\$partials\["__\$partial\d+"\]=async function\(\)\{/g) || []).toHaveLength(2);
         expect(source.match(/level C/g) || []).toHaveLength(1);
         const html = yield render(template, {});
         expect(html.match(/<span>level C<\/span>/g) || []).toHaveLength(2);
@@ -169,7 +169,7 @@ describe('api', () => {
         const nhp = new NHP_1.NHP();
         const template = yield compiledTemplate(nhp, "include-repeated.nhp");
         const moduleSource = template.generateModule();
-        expect(moduleSource.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(1);
+        expect(moduleSource.match(/__\$partials\["__\$partial\d+"\]=async function\(\)\{/g) || []).toHaveLength(1);
         const directory = fs.mkdtempSync(path.join(__dirname, ".nhp-repeated-include-mod-"));
         const moduleFile = path.join(directory, "include-repeated.js");
         fs.writeFileSync(moduleFile, moduleSource, "utf8");

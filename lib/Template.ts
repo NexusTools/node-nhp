@@ -12,7 +12,7 @@ import fs = require("fs");
 
 const logger = new log("nhp");
 
-var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "async", "await", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "e", "__next", "vmc", "env"];
+var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', '__$partials', "abstract", "async", "await", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "e", "__next", "vmc", "env"];
 var VMC_MEMBERS = new Set(["__", "_", "__out", "__$out", "__$each", "__$add", "__$set", "__$map", "__$get", "__$error", "__$include", "__$string", "__$encode"]);
 var ENV_VALUES = new Set(["__filename", "__dirname"]);
 

@@ -276,10 +276,12 @@ export class Compiler {
 
     public generateSource() {
         var source = "";
-        if (this._partials)
+        if (this._partials && this._partials.size) {
+            source += "const __$partials={};";
             this._partials.forEach(function (entry) {
-                source += "async function " + entry.name + "(){" + entry.compiler.generateBody() + "}";
+                source += "__$partials[" + JSON.stringify(entry.name) + "]=async function(){" + entry.compiler.generateBody() + "};";
             });
+        }
         return source + this.generateBody();
     }
 

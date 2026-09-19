@@ -6,7 +6,6 @@ import {Instruction} from "../Instruction";
  * Calls a compiled partial function generated for a statically resolved include.
  */
 export class Partial implements Instruction {
-    readonly async = true;
     readonly name: string;
 
     constructor(name: string) {
@@ -14,7 +13,7 @@ export class Partial implements Instruction {
     }
 
     generateSource(): string {
-        return "await " + this.name + "();";
+        return "await __$partials[" + JSON.stringify(this.name) + "]();";
     }
 
 }
