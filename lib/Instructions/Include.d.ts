@@ -1,6 +1,7 @@
 import { Instruction } from "../Instruction";
 export declare class Include implements Instruction {
-    readonly series = true;
+    readonly async = true;
+    readonly callsFunction = "__$include";
     private _source;
     private _root?;
     constructor(source: string, root?: string);

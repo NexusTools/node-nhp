@@ -8,6 +8,7 @@ export declare class Template extends events.EventEmitter {
     private _source;
     private _compiledSource;
     private _compiledVariables;
+    private _calledFunctions;
     _compiledScript: any;
     private _dirname;
     private _filename;

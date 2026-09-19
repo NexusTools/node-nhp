@@ -18,7 +18,8 @@ function literalStringValue(expr: string): string | undefined {
 }
 
 export class Include implements Instruction {
-    readonly series = true;
+    readonly async = true;
+    readonly callsFunction = "__$include";
     private _source: string;
     private _root?: string;
 

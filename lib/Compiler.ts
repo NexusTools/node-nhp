@@ -289,70 +289,30 @@ export class Compiler {
                 return data;
             }
         };
-        var source: string;
-        var async = false;
-        try {
-            this._instructions.forEach(function (instruction: Instruction) {
-                if (instruction.series)
-                    throw true;
-            });
-        } catch(e) {
-            if(e !== true)
-                throw e;
-            async = true;
-        }
-
-        if (async)
-            source = "__series([";
-        else
-            source = "try{";
+        var source = "";
         this._instructions.forEach(function (instruction: Instruction) {
-            var instructionSource = instruction.generateSource(stackControl, async);
-            var frame = stack[stack.length - 1];
-
-
-            if (async) {
-                if (frame.popped) {
-                    source += "], __next)";
-                } else {
-                    if (!frame.first)
-                        source += ",";
-                    source += "function(__next){";
-                }
-            }
-
-            if (frame.first)
-                frame.first = false;
-            if (frame.pushed)
-                frame.first = true;
-
-            source += instructionSource;
-            if (!frame.pushed) {
-                if (async) {
-                    if (!instruction.series && !frame.data.omitcb)
-                        source += "__next()";
-                    source += "}";
-                }
-            } else if (async)
-                source += "__series([";
-            delete frame.data.omitcb;
-            frame.pushed = false;
-            frame.popped = false;
+            source += instruction.generateSource(stackControl, true);
         });
-        if (async)
-            source += "], __next)";
-        else
-            source += "__next()}catch(e){__next(e)}";
+
+        if (stack.length !== 1)
+            throw new Error("Unclosed instruction block");
 
         return source;
     }
 
+    public getCalledFunctions(): string[] {
+        const functions = new Set<string>();
+        this._instructions.forEach(function (instruction) {
+            if (instruction.callsFunction)
+                functions.add(instruction.callsFunction);
+        });
+        return Array.from(functions);
+    }
+
     public optimize(constants: any, callback: Function) {
         var cBuffer = "";
-        var async = false;
         var optimized: Instruction[] = [];
         this._instructions.forEach(function (instruction) {
-            async = async || !!instruction.series;
             if (instruction instanceof Echo)
                 cBuffer += instruction._data;
             else {
@@ -366,29 +326,6 @@ export class Compiler {
         if (cBuffer.length > 0)
             optimized.push(new Echo(cBuffer));
         this._instructions = optimized;
-
-        if (async) {
-            optimized = [];
-            var syncStack: Instruction[] = [];
-            const dumpSyncStack = function() {
-                if (syncStack.length) {
-                    if (syncStack.length > 1)
-                        optimized.push(new Bundle(syncStack));
-                    else
-                        optimized.push(syncStack[0]);
-                    syncStack = [];
-                }
-            }
-            this._instructions.forEach(function (instruction) {
-                if (instruction.series || instruction.usesStackControl) {
-                    dumpSyncStack();
-                    optimized.push(instruction);
-                } else
-                    syncStack.push(instruction);
-            });
-            dumpSyncStack();
-            this._instructions = optimized;
-        }
 
         callback();
     }

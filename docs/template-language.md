@@ -11,6 +11,14 @@ Use JavaScript expressions inside moustaches:
 <p>{{user.name || "Guest"}}</p>
 ```
 
+Expression results are awaited automatically:
+
+```html
+<textarea>{{fs.readFile(__filename, "utf8")}}</textarea>
+```
+
+For example, passing `require("fs").promises` as `fs` reads the template asynchronously. `__filename` and `__dirname` are exposed in the environment.
+
 Normal moustaches escape `<`, `>`, and attribute quotes:
 
 ```html
@@ -23,18 +31,18 @@ Use triple moustaches only for trusted HTML that should be written without escap
 <section>{{{trustedHtml}}}</section>
 ```
 
-The object passed to `render()` supplies expression variables. `env` is a persistent per-render object used by stateful directives.
+The object passed to `render()` supplies expression variables. All template values live in the per-render `env` object; VMC helper functions are kept separate. Variables use live proxies, so changes made by state directives are visible to later expressions.
 
 ## State directives
 
-`set` stores an expression result in `env`:
+`set` awaits an expression and stores its result in `env`:
 
 ```html
 <?set heading "News"?>
 <h1>{{env.heading}}</h1>
 ```
 
-`add` appends a value to an array, creating it when needed:
+`add` awaits a value and appends it to an array, creating it when needed:
 
 ```html
 <?add tags "node"?>
@@ -42,20 +50,20 @@ The object passed to `render()` supplies expression variables. `env` is a persis
 {{env.tags.join(", ")}}
 ```
 
-`map` stores a value under a key, creating an object when needed:
+`map` awaits a value and stores it under a key, creating an object when needed:
 
 ```html
 <?map metadata "author" "NexusTools"?>
 {{env.metadata.author}}
 ```
 
-`json` writes an expression as JSON:
+`json` awaits an expression and writes it as JSON:
 
 ```html
 <script type="application/json"><?json data?></script>
 ```
 
-`exec` runs trusted JavaScript directly. It can write output using `__out.write()`:
+`exec` runs trusted JavaScript inside the generated async function. It can use `await` and write output using `__out.write()`:
 
 ```html
 <?exec __out.write("<!-- generated -->")?>
@@ -75,11 +83,11 @@ Use `if`, `elseif`, `else`, and `endif` for conditional output:
 <?endif?>
 ```
 
-Each condition is a JavaScript expression. Use `env.name` for values created with `set`, `add`, or `map`.
+Each condition is awaited. Use `env.name` for values created with `set`, `add`, or `map`.
 
 ## Iteration
 
-`each` iterates arrays and objects asynchronously in series. Close every loop with `done`:
+`each` awaits its collection and iterates arrays and objects asynchronously in series. Expressions inside the loop are also awaited. Close every loop with `done`:
 
 ```html
 <ul>
@@ -119,7 +127,7 @@ A resolver is an asynchronous named value provider. In a template, reference one
 <p>{{#currentUser}}</p>
 ```
 
-Register the resolver before rendering. Its callback uses the Node.js error-first convention:
+Register the resolver before rendering. It may use the Node.js error-first callback convention:
 
 ```js
 nhp.installResolver("currentUser", (callback) => {
@@ -127,16 +135,25 @@ nhp.installResolver("currentUser", (callback) => {
 });
 ```
 
+Resolvers may also return a value or promise:
+
+```js
+nhp.installResolver("currentUser", async () => {
+  const user = await loadUser();
+  return user && user.name;
+});
+```
+
 Resolver values are escaped like normal moustache output. A resolver error is rendered as an NHP error block and rendering continues.
 
 ## Translation
 
-Plain text that contains letters is passed to the render-local `__` function. Supply `__` to translate template text:
+Plain text that contains letters is passed to the render-local `__` function. Its result is awaited, so translation may be asynchronous:
 
 ```js
 nhp.render("page.nhp", {
-    __(text) {
-        return translations[text] || text;
+    async __(text) {
+      return await lookupTranslation(text) || text;
     }
 }, callback);
 ```

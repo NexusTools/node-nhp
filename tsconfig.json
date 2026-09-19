@@ -3,6 +3,7 @@
     "compilerOptions": {
         "target": "es6",
         "module": "commonjs",
+        "strict": false,
         "preserveConstEnums": true,
         "skipLibCheck": true,
         "declaration": true,

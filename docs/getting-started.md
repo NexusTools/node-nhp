@@ -24,11 +24,24 @@ Create `views/page.nhp`:
 </html>
 ```
 
-`{{expression}}` evaluates JavaScript against the render locals. NHP HTML-escapes normal moustache output.
+`{{expression}}` evaluates JavaScript against the render environment. NHP awaits the result and HTML-escapes normal moustache output.
 
 ## Render HTML
 
-NHP uses error-first callbacks:
+Without a callback, rendering returns a promise:
+
+```js
+const NHP = require("nhp");
+
+const nhp = new NHP();
+const html = await nhp.render("views/page.nhp", {
+  title: Promise.resolve("Welcome"),
+  message: "Rendered on the server"
+});
+nhp.destroy();
+```
+
+Error-first callbacks are also supported:
 
 ```js
 const NHP = require("nhp");
@@ -45,7 +58,7 @@ nhp.render("views/page.nhp", {
 });
 ```
 
-Templates are compiled asynchronously the first time they are used. `render()` waits for compilation before invoking its callback.
+Templates are compiled asynchronously the first time they are used. `render()` waits for compilation and for promises returned by template expressions before completing.
 
 ## Express view engine
 

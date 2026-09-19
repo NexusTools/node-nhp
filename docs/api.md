@@ -27,9 +27,9 @@ Set `tidyOutput: false` when the destination should receive the raw output writt
 
 ## Rendering
 
-### `nhp.render(filename, locals, callback)`
+### `nhp.render(filename, locals, callback?)`
 
-Compiles, caches, and renders a template. The callback receives `(error, html)`.
+Compiles, caches, and renders a template. It returns `Promise<string>` without a callback; otherwise the callback receives `(error, html)`.
 
 ```js
 nhp.render("views/page.nhp", { title: "Docs" }, (error, html) => {
@@ -39,9 +39,9 @@ nhp.render("views/page.nhp", { title: "Docs" }, (error, html) => {
 });
 ```
 
-### `nhp.renderToStream(filename, locals, stream, callback)`
+### `nhp.renderToStream(filename, locals, stream, callback?)`
 
-Renders to a writable stream and closes it when rendering completes.
+Renders to a writable stream and closes it when rendering completes. It returns `Promise<void>` without a callback.
 
 ```js
 nhp.renderToStream("views/page.nhp", locals, response, (error) => {
@@ -71,7 +71,11 @@ Compiles a template and returns its executable compiled function JavaScript stri
 
 Compiles a template and returns a standalone JavaScript Node.js module string with `(error, moduleSource)` or as a `Promise<string>`. The resulting code can be written to a `.js` file and imported with `require()`.
 
-Generated modules are self-contained: `<?include "literal/path"?>` directives are inlined into the module at compile time, and the module's own `render(locals)` / `renderToStream(locals, stream)` build their render context directly from `locals` without calling into `nhp` or any of its dependencies. `require("nhp")` only happens lazily, inside the specific pieces that inherently need a real `NHP` instance:
+Generated modules are self-contained: `<?include "literal/path"?>` directives are inlined into the module at compile time, and the module's own async `render(locals)` / `renderToStream(locals, stream)` build their render context directly from `locals` without calling into `nhp` or any of its dependencies. Generated modules write raw generated output and do not apply `tidyOutput`.
+
+Each generated module defines one `sharedVmcImpl` prototype. The compiler uses each instruction's `callsFunction` metadata to emit only the optional VMC helpers that template needs; `__$out` and error handling are baseline. Per-render VMC state is created with `Object.create(sharedVmcImpl)`, so helper functions are not allocated again for every render.
+
+`require("nhp")` only happens lazily inside features that inherently need a real `NHP` instance:
 
 | Feature | Why it needs `nhp` |
 | --- | --- |
@@ -107,11 +111,15 @@ Returns a function compatible with Express's view-engine signature.
 
 ### Resolvers
 
-`installResolver(name, resolver)` registers an asynchronous provider for `{{#name}}`. The resolver receives an error-first callback:
+`installResolver(name, resolver)` registers an asynchronous provider for `{{#name}}`. A resolver may receive an error-first callback, return a value, or return a promise:
 
 ```js
 nhp.installResolver("buildId", (callback) => {
     callback(undefined, process.env.BUILD_ID);
+});
+
+nhp.installResolver("currentUser", async () => {
+    return await loadCurrentUser();
 });
 ```
 
@@ -128,6 +136,8 @@ nhp.installProcessor("notice", (text) => {
 ```
 
 Use `processingInstruction(name, data)` to create an instruction through the currently registered processor map. It throws for an unknown name.
+
+Custom instructions that need an optional VMC helper should set `callsFunction` to that one helper name. Module generation uses this metadata to include only required helper implementations. `__$out` does not need to be declared because it is always available.
 
 ## Lifecycle
 

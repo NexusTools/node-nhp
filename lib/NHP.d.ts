@@ -171,8 +171,5 @@ export declare class NHP {
     /**
      * Create an express handler out of this NHP instance.
      */
-    __express(): {
-        (filename: string, options: any): Promise<string>;
-        (filename: string, options: any, cb: (err?: Error, html?: string) => void): void;
-    };
+    __express(): any;
 }

@@ -15,9 +15,9 @@ export class JSON implements Instruction {
     }
 
     generateSource(): string {
-        var source = "try{__$out.write(JSON.stringify(";
+        var source = "try{__$out.write(JSON.stringify(await (";
         source += this._source;
-        source += "))}catch(e){__$out.write(__error(e))}";
+        source += ")))}catch(e){__$out.write(__$error(e))}";
         return source;
     }
 

@@ -12,7 +12,9 @@ import fs = require("fs");
 
 const logger = new log("nhp");
 
-var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "async", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "__next", "vmc", "env"];
+var IGNORED_KEYWORDS = ['__updateVars', 'JSON', 'Array', 'Date', "abstract", "async", "await", "arguments", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "debugger", "default", "delete", "do", "double", "else", "enum", "eval", "export", "extends", "false", "final", "finally", "float", "for", "function", "goto", "if", "implements", "import", "in", "instanceof", "int", "interface", "let", "long", "native", "new", "null", "package", "private", "protected", "public", "return", "short", "static", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void", "volatile", "while", "with", "yield", "e", "__next", "vmc", "env"];
+var VMC_MEMBERS = new Set(["__", "_", "__out", "__$out", "__$each", "__$add", "__$set", "__$map", "__$get", "__$error", "__$include", "__$resolver", "__$string", "__$encode"]);
+var ENV_VALUES = new Set(["__filename", "__dirname"]);
 
 import {NHP} from "./NHP";
 import {Compiler} from "./Compiler";
@@ -40,17 +42,37 @@ class VMC {
         this.__$filename = filename;
         this.__$dirname = path.dirname(filename);
         this.__$nhp = nhp;
+        this._ = _;
+        Object.assign(this.__$env, {
+            __filename: this.__$filename,
+            __dirname: this.__$dirname
+        });
     }
-    // TODO: Implement Translate Support
+    get __out() {
+        return this.__$out;
+    }
     __(text: String): String{
+        const translate = this.__$env.__;
+        if (typeof translate === "function")
+            return translate(text);
         return text;
     }
     __$proxy(what: string) {
         const vmc = this
-        return new Proxy({}, {
+        return new Proxy(function () {}, {
+            apply(_, thisArg, args) {
+                const value = vmc.__$env[what];
+                if (typeof value !== "function")
+                    throw new TypeError(what + " is not a function");
+                return value.apply(vmc, args);
+            },
             get(_, prop) {
-                const v = vmc.__$env[what]
+                const v = vmc.__$env[what];
+                if (prop === "then")
+                    return (resolve: (value: any) => any, reject: (reason?: any) => any) => Promise.resolve(v).then(resolve, reject);
                 if (v == undefined) return undefined;
+                if (prop === Symbol.toPrimitive)
+                    return () => v;
                 const val = v[prop]
                 if (val instanceof Function)
                     return function (...args: any[]) {
@@ -59,10 +81,6 @@ class VMC {
                 return val;
             }
         })
-    }
-    async __$series(tasks: (() => any | Promise<any>)[]): Promise<void>{
-        for(const task of tasks)
-            await task();
     }
     async __$each(eachOf: any, iterator: (entry: any) => Promise<any>): Promise<void>{
         if (_.isArray(eachOf))
@@ -101,39 +119,44 @@ class VMC {
         }
         return "<error>" + Template.encodeHTML(err) + "</error>";
     }
-    __$include(file: any, _cb: any, root?: string) {
-        const cb = (err?: Error) => {
-            if (err)
-                this.__$out.write(this.__$error(err));
-            _cb();
-        }
+    async __$include(file: any, root?: string): Promise<void> {
         var template = this.__$nhp.template(path.resolve(root || this.__$dirname, file));
-        const compiledScript = template._compiledScript;
-        if (compiledScript)
-            compiledScript(this, cb);
-        else {
-            var onCompiled: Function, onError: Function;
-            template.once("compiled", onCompiled = () => {
-                template.removeListener("compiled", onCompiled as any);
-                template.removeListener("error", onError as any);
-                if (template._compiledScript)
-                    template._compiledScript(this, cb);
-                else {
-                    this.__$out.write(this.__$error(new Error("Template compiled emitted, but implementation is missing")));
-                    cb();
-                }
-            });
-            template.once("error", onError = (err: Error) => {
-                template.removeListener("compiled", onCompiled as any);
-                template.removeListener("error", onError as any);
-                this.__$out.write(this.__$error(err));
-                logger.warning(err);
-                cb();
+        if (!template._compiledScript) {
+            await new Promise<void>((resolve, reject) => {
+                var onCompiled: Function, onError: Function;
+                template.once("compiled", onCompiled = () => {
+                    template.removeListener("error", onError as any);
+                    resolve();
+                });
+                template.once("error", onError = (err: Error) => {
+                    template.removeListener("compiled", onCompiled as any);
+                    reject(err);
+                });
             });
         }
+        if (!template._compiledScript)
+            throw new Error("Template compiled emitted, but implementation is missing");
+        await template._compiledScript(this);
     }
-    __$resolver(name: string, callback: Function) {
-        this.__$nhp.resolver(name)(callback);
+    async __$resolver(name: string): Promise<any> {
+        const resolver = this.__$nhp.resolver(name);
+        return new Promise((resolve, reject) => {
+            var settled = false;
+            const callback = (err?: Error, value?: any) => {
+                if (settled) return;
+                settled = true;
+                if (err) reject(err); else resolve(value);
+            };
+            try {
+                const result = resolver(callback);
+                if (result && typeof result.then === "function")
+                    result.then((value: any) => callback(undefined, value), callback);
+                else if (result !== undefined)
+                    callback(undefined, result);
+            } catch (e) {
+                callback(e as Error);
+            }
+        });
     }
     __$string(data: string, attr: boolean = false, triple: boolean = false) {
         data = "" + data;
@@ -145,9 +168,7 @@ class VMC {
             return data;
         return Template.encodeHTML(data);
     }
-    public __$encode!: (data: string, attr?: boolean, triple?: boolean) => string;
 }
-VMC.prototype._ = _;
 export class Template extends events.EventEmitter {
     private static echoElements = /(title|body|error)/;
     private static rawElements = /(textarea|script|style|pre)/;
@@ -157,6 +178,7 @@ export class Template extends events.EventEmitter {
     private _source!: string;
     private _compiledSource!: string;
     private _compiledVariables!: string[];
+    private _calledFunctions: string[] = [];
     public _compiledScript!: any;
     private _dirname: string;
     private _filename: string;
@@ -316,8 +338,121 @@ export class Template extends events.EventEmitter {
             throw new Error("Template is not compiled yet");
         }
         const variablesJson = JSON.stringify(this.variables || []);
+        const calledFunctions = new Set(this._calledFunctions);
+        if (calledFunctions.has("__$resolver"))
+            calledFunctions.add("__$string");
+        const usesProxy = compiledSource.indexOf("__$proxy(") > -1;
+        const usesInclude = calledFunctions.has("__$include");
+        const proxySource = usesProxy ? `
+function createProxy(vmc, what) {
+    return new Proxy(function () {}, {
+        apply: function (_, thisArg, args) {
+            var value = vmc.__$env[what];
+            if (typeof value !== "function")
+                throw new TypeError(what + " is not a function");
+            return value.apply(vmc, args);
+        },
+        get: function (_, prop) {
+            var value = vmc.__$env[what];
+            if (prop === "then")
+                return function (resolve, reject) { return Promise.resolve(value).then(resolve, reject); };
+            if (value == null)
+                return undefined;
+            if (prop === Symbol.toPrimitive)
+                return function () { return value; };
+            var property = value[prop];
+            if (typeof property === "function")
+                return property.bind(value);
+            return property;
+        }
+    });
+}
+` : "";
+        const eachSource = calledFunctions.has("__$each") ? `
+async function each(eachOf, iterator) {
+    if (Array.isArray(eachOf))
+        for (const entry of eachOf)
+            await iterator(entry);
+    else if (eachOf && typeof eachOf === "object")
+        for (const key of Object.keys(eachOf))
+            await iterator({ key: key, value: eachOf[key] });
+    else
+        throw new Error("Invalid eachOf argument");
+}
+` : "";
+        const includeSource = usesInclude ? `
+async function includeTemplate(vmc, file, root) {
+    if (!vmc.__$nhp) {
+        const NHP = require("nhp");
+        vmc.__$nhp = new NHP();
+    }
+    var template = vmc.__$nhp.template(path.resolve(root || vmc.__$dirname, file));
+    if (!template._compiledScript) {
+        await new Promise(function (resolve, reject) {
+            var onCompiled, onError;
+            template.once("compiled", onCompiled = function () {
+                template.removeListener("error", onError);
+                resolve();
+            });
+            template.once("error", onError = function (err) {
+                template.removeListener("compiled", onCompiled);
+                reject(err);
+            });
+        });
+    }
+    if (!template._compiledScript)
+        throw new Error("Template compiled emitted, but implementation is missing");
+    await template._compiledScript(vmc);
+}
+` : "";
+        const resolverSource = calledFunctions.has("__$resolver") ? `
+async function resolveNamed(vmc, name) {
+    if (!vmc.__$nhp) {
+        const NHP = require("nhp");
+        vmc.__$nhp = new NHP();
+    }
+    var resolver = vmc.__$nhp.resolver(name);
+    return new Promise(function (resolve, reject) {
+        var settled = false;
+        function callback(err, value) {
+            if (settled)
+                return;
+            settled = true;
+            if (err)
+                reject(err);
+            else
+                resolve(value);
+        }
+        try {
+            var result = resolver(callback);
+            if (result && typeof result.then === "function")
+                result.then(function (value) { callback(undefined, value); }, callback);
+            else if (result !== undefined)
+                callback(undefined, result);
+        } catch (err) {
+            callback(err);
+        }
+    });
+}
+` : "";
+        const vmcHelpers = [
+            `get __out() { return this.__$out; }`,
+            `get _() { return this.__$env._; }`,
+            `__$error: function (err, attr, triple) { err = "" + err; if (attr) { if (triple) return encodeURIComponent(err).replace("%20", "+"); return encodeHTML(err, true); } return "<error>" + encodeHTML(err) + "</error>"; }`,
+            calledFunctions.has("__") ? `__: function (text) { var translate = this.__$env.__; return typeof translate === "function" ? translate(text) : text; }` : "",
+            usesProxy ? `__$proxy: function (what) { return createProxy(this, what); }` : "",
+            calledFunctions.has("__$each") ? `__$each: each` : "",
+            calledFunctions.has("__$add") ? `__$add: function (to, what) { var env = this.__$env, arr = env[to]; if (!Array.isArray(arr)) env[to] = arr = []; arr.push(what); }` : "",
+            calledFunctions.has("__$set") ? `__$set: function (what, to) { this.__$env[what] = to; }` : "",
+            calledFunctions.has("__$map") ? `__$map: function (what, at, to) { var env = this.__$env, map = env[what]; if (!map || typeof map !== "object") env[what] = map = {}; map[at] = to; }` : "",
+            calledFunctions.has("__$get") ? `__$get: function (what) { return this.__$env[what]; }` : "",
+            calledFunctions.has("__$encode") ? `__$encode: encodeHTML` : "",
+            calledFunctions.has("__$string") ? `__$string: function (data, attr, triple) { data = "" + data; if (attr) { if (triple) return encodeURIComponent(data).replace("%20", "+"); return encodeHTML(data, true); } if (triple) return data; return encodeHTML(data); }` : "",
+            usesInclude ? `__$include: function (file, root) { return includeTemplate(this, file, root); }` : "",
+            calledFunctions.has("__$resolver") ? `__$resolver: function (name) { return resolveNamed(this, name); }` : ""
+        ].filter(Boolean).join(",\n    ");
         return `"use strict";
-const path = require("path");
+${usesInclude ? `const path = require("path");` : ""}
 
 const compiledScript = ${compiledSource};
 const variables = ${variablesJson};
@@ -331,146 +466,24 @@ function encodeHTML(html, attr) {
     return html;
 }
 
-// Minimal stand-in for async.series, no external dependency required.
-function runSeries(tasks, done) {
-    var index = 0;
-    function next(err) {
-        if (err)
-            return done(err);
-        if (index >= tasks.length)
-            return done();
-        var task = tasks[index++];
-        try {
-            task(next);
-        } catch (e) {
-            done(e);
-        }
-    }
-    next();
-}
+${proxySource}${eachSource}${includeSource}${resolverSource}
 
-// Minimal stand-in for async.eachSeries, no external dependency required.
-function runEach(eachOf, iterator, callback) {
-    var entries;
-    if (Array.isArray(eachOf))
-        entries = eachOf.slice();
-    else if (eachOf && typeof eachOf === "object")
-        entries = Object.keys(eachOf).map(function (key) { return { key: key, value: eachOf[key] }; });
-    else
-        return callback();
-    var index = 0, calls = 0;
-    function next(err) {
-        if (err)
-            return callback(err);
-        if (index >= entries.length)
-            return callback();
-        var entry = entries[index++];
-        if (!(calls++ % 50))
-            process.nextTick(function () { iterator(entry, next); });
-        else
-            iterator(entry, next);
-    }
-    next();
-}
-
-// Only reached for dynamic (non-literal) includes; static includes are inlined at compile time.
-function includeTemplate(vmc, file, callback, root) {
-    if (!vmc.__nhp) {
-        const NHP = require("nhp");
-        vmc.__nhp = new NHP();
-    }
-    var template = vmc.__nhp.template(path.resolve(root || vmc.__dirname, file));
-    var cb = function (err) {
-        if (err)
-            vmc.__out.write(vmc.__error(err));
-        callback();
-    };
-    var compiled = template._compiledScript;
-    if (compiled)
-        compiled(vmc, cb);
-    else {
-        var onCompiled, onError;
-        template.once("compiled", onCompiled = function () {
-            template.removeListener("error", onError);
-            if (template._compiledScript)
-                template._compiledScript(vmc, cb);
-            else
-                cb(new Error("Template compiled emitted, but implementation is missing"));
-        });
-        template.once("error", onError = function (err) {
-            template.removeListener("compiled", onCompiled);
-            cb(err);
-        });
-    }
-}
-
-// Resolvers are registered per-NHP-instance, so this always needs one.
-function resolveNamed(vmc, name, callback) {
-    if (!vmc.__nhp) {
-        const NHP = require("nhp");
-        vmc.__nhp = new NHP();
-    }
-    vmc.__nhp.resolver(name)(callback);
-}
+const sharedVmcImpl = {
+    ${vmcHelpers}
+};
 
 function createVmc(locals, out, options) {
-    var vmc = {};
-    if (options && options.nhp) {
-        Object.assign(vmc, options.nhp.constants);
-        vmc.__nhp = options.nhp;
-    }
-    vmc.env = {};
-    vmc.__out = out;
-    vmc.__ = function (text) { return text; };
-    vmc.__dirname = __dirname;
-    vmc.__filename = __filename;
-    vmc.__series = runSeries;
-    vmc.__each = runEach;
-    vmc.__add = function (to, what) {
-        var arr = vmc.env[to];
-        if (!Array.isArray(arr))
-            vmc.env[to] = arr = [];
-        arr.push(what);
-    };
-    vmc.__set = function (what, to) {
-        vmc.env[what] = to;
-    };
-    vmc.__map = function (what, at, to) {
-        var map = vmc.env[what];
-        if (!map || typeof map !== "object")
-            vmc.env[what] = map = {};
-        map[at] = to;
-    };
-    vmc.__get = function (what) {
-        return vmc.env[what];
-    };
-    vmc.__error = function (err, attr, triple) {
-        err = "" + err;
-        if (attr) {
-            if (triple)
-                return encodeURIComponent(err).replace("%20", "+");
-            return encodeHTML(err, true);
-        }
-        return "<error>" + encodeHTML(err) + "</error>";
-    };
-    vmc.__encode = encodeHTML;
-    vmc.__string = function (data, attr, triple) {
-        data = "" + data;
-        if (attr) {
-            if (triple)
-                return encodeURIComponent(data).replace("%20", "+");
-            return encodeHTML(data, true);
-        } else if (triple)
-            return data;
-        return encodeHTML(data);
-    };
-    vmc.__include = function (file, next, root) {
-        includeTemplate(vmc, file, next, root);
-    };
-    vmc.__resolver = function (name, callback) {
-        resolveNamed(vmc, name, callback);
-    };
-    Object.assign(vmc, locals);
+    var nhp = options && options.nhp;
+    var env = Object.assign({}, nhp ? nhp.constants : {}, locals || {}, {
+        __filename: __filename,
+        __dirname: __dirname
+    });
+    var vmc = Object.create(sharedVmcImpl);
+    vmc.__$env = env;
+    vmc.__$out = out;
+    vmc.__$filename = __filename;
+    vmc.__$dirname = __dirname;
+    vmc.__$nhp = nhp;
     return vmc;
 }
 
@@ -508,12 +521,9 @@ function render(locals, options, callback) {
         end: function () {}
     };
     var vmc = createVmc(locals, out, options);
-    compiledScript(vmc, function (err) {
-        if (err)
-            callback(err);
-        else
-            callback(undefined, chunks.join(""));
-    });
+    Promise.resolve(compiledScript(vmc)).then(function () {
+        callback(undefined, chunks.join(""));
+    }, callback);
 }
 
 function renderToStream(locals, stream, options, callback) {
@@ -533,12 +543,12 @@ function renderToStream(locals, stream, options, callback) {
         });
     }
     var vmc = createVmc(locals, stream, options);
-    compiledScript(vmc, function (err) {
+    Promise.resolve(compiledScript(vmc)).then(function () {
         try {
             stream.end();
         } catch (e) {}
-        callback(err);
-    });
+        callback();
+    }, callback);
 }
 
 render.render = render;
@@ -583,6 +593,7 @@ module.exports = render;
                     throw err;
                   const data = JSON.parse(source);
                   (self as any).variables = data.variables;
+                  self._calledFunctions = data.calledFunctions || [];
                   self._compiledScript = eval(data.source);
                   self.emit("compiled");
                   self.emit("updated");
@@ -618,11 +629,12 @@ module.exports = render;
                                   throw new Error("Failed to optimize: " + self._filename + ": " + err);
                               }
 
+                              self._calledFunctions = compiler.getCalledFunctions();
                                 self._source = "" + compiler.generateSource();
                               var ignoredStack = [];
                               var inCatchOrFunction = false;
                               var ignored = IGNORED_KEYWORDS.slice(0);
-                              var match: any, inquote: any = false, variables: Array<String> = [];
+                              var match: any, inquote: any = false, variables: string[] = [];
                               var reg = /(\\?'|\\?"|}|(^|[\^~\/\%\=\<\>\|\&\!+\-\[{\s;\(]|\n)([$A-Z_][0-9A-Z_$]*)(\b|$)|{)/gi;
                               while (match = reg.exec(self._source)) {
                                   if (inCatchOrFunction) {
@@ -669,19 +681,25 @@ module.exports = render;
 
                               var first = 1;
                               const basename = path.basename(self._filename);
-                              var modifiedSource = "(async function tmpl_" + basename.replace(/\W+/g, "_") + "(vmc, __next) {const env=vmc.__$env;const ";
+                                                            var modifiedSource = "(async function tmpl_" + basename.replace(/\W+/g, "_") + "(vmc) {const env=vmc.__$env;";
                               variables.forEach(function (variable) {
-                                if (first)
-                                  first = 0;
-                                else
-                                  modifiedSource += ", ";
-                                modifiedSource += variable + "=vmc.__$proxy(" + JSON.stringify(variable) + ");"
+                                                                if (first) {
+                                                                    modifiedSource += "const ";
+                                                                    first = 0;
+                                                                } else
+                                                                    modifiedSource += ", ";
+                                                                if (VMC_MEMBERS.has(variable))
+                                                                    modifiedSource += variable + "=typeof vmc[" + JSON.stringify(variable) + "]===\"function\"?vmc[" + JSON.stringify(variable) + "].bind(vmc):vmc[" + JSON.stringify(variable) + "]";
+                                                                else if (ENV_VALUES.has(variable))
+                                                                    modifiedSource += variable + "=env[" + JSON.stringify(variable) + "]";
+                                                                else
+                                                                    modifiedSource += variable + "=vmc.__$proxy(" + JSON.stringify(variable) + ")";
                               });
-                              first = 1;
-                              modifiedSource += ";";
+                                                            if (!first)
+                                                                modifiedSource += ";";
                               modifiedSource += self._source + "})\n//# sourceURL=" + path.basename(self._filename) + ".js";
                               self._compiledScript = eval(self._compiledSource = modifiedSource);
-                              (self as any).variables = variables;
+                                                            (self as any).variables = variables.filter((variable) => !VMC_MEMBERS.has(variable));
 
                               if (firstTime)
                                   self.emit("compiled");
@@ -689,7 +707,7 @@ module.exports = render;
 
                               logger.gears("Compiled", self._filename);
                               if (writeSourceFiles)
-                                fs.writeFile(jsfile, JSON.stringify({variables,source:modifiedSource}), function(err) {
+                                                                fs.writeFile(jsfile, JSON.stringify({variables,calledFunctions:self._calledFunctions,source:modifiedSource}), function(err) {
                                   if (err)
                                     logger.warning(err);
                                 });
@@ -853,16 +871,16 @@ module.exports = render;
             __out = out as any;
 
         const vmc = new VMC(__out, this._filename, this._nhp);
-        _.assign(vmc, this._nhp.constants);
-        _.assign(vmc, context);
+        _.assign(vmc.__$env, this._nhp.constants);
+        _.assign(vmc.__$env, context);
 
-        this._compiledScript(vmc, function(err?: Error) {
+        Promise.resolve(this._compiledScript(vmc)).then(function() {
             if (options.tidyOutput)
-                vmc.__out.end();
+                vmc.__$out.end();
             else
                 out.end();
-            callback(err);
-        });
+            callback();
+        }, callback);
     }
 
     destroy() {
@@ -870,4 +888,3 @@ module.exports = render;
             this._fswatcher.close();
     }
 }
-VMC.prototype.__$encode = Template.encodeHTML

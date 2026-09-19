@@ -1,0 +1,16 @@
+<section>
+    translated
+    <textarea>{{fs.readFile(__filename, "utf8")}}</textarea>
+    <p>{{escapedPromise}}</p>
+    <div>{{{rawPromise}}}</div>
+    <?set condition delayed(true)?>
+    <?if env.condition?>condition resolved<?else?>wrong branch<?endif?>
+    <?add values delayed("first")?>
+    <?add values delayed("second")?>
+    <?map mapped "key" delayed("mapped value")?>
+    <p>{{env.values.join("|")}} {{env.mapped.key}}</p>
+    <ul><?each delayed(["one", "two"]) ?><li>{{delayed(entry)}}</li><?done?></ul>
+    <?json delayed({ ok: true })?>
+    {{rejected()}}
+    {{delayed("finished")}}
+</section>

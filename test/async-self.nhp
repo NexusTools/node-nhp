@@ -1,0 +1,1 @@
+<textarea>{{fs.readFile(__filename, "utf8")}}</textarea>

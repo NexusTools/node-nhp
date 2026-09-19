@@ -21,6 +21,7 @@ export declare class Compiler {
      */
     inlineIncludes(callback: (err?: Error) => void, seen?: Set<string>): void;
     generateSource(): string;
+    getCalledFunctions(): string[];
     optimize(constants: any, callback: Function): void;
     cancel(): void;
 }

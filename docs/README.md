@@ -1,6 +1,6 @@
 # NHP Documentation
 
-NHP compiles HTML-oriented templates into executable Node.js render functions. Templates combine standard HTML, JavaScript expressions in moustaches, and processing-instruction directives for state, control flow, includes, and iteration.
+NHP compiles HTML-oriented templates into asynchronous Node.js render functions. Templates combine standard HTML, promise-aware JavaScript expressions in moustaches, and processing-instruction directives for state, control flow, includes, and iteration.
 
 ## Guides
 

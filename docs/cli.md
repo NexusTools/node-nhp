@@ -65,6 +65,8 @@ Compiled modules are self-contained: `renderPage(locals)` and `renderPage.render
 
 Pass an existing instance with `renderPage(locals, { nhp })` (or `renderPage.renderToStream(locals, stream, { nhp })`) to reuse its constants and registered resolvers instead of lazily creating a bare one.
 
+Generated modules define one shared VMC prototype containing only helper methods required by the compiled instructions. Each render creates a lightweight object with `Object.create(sharedVmcImpl)` and assigns only its environment, output, paths, and optional NHP instance. Generated modules write raw generated output and do not include NHP's tidy-output parser.
+
 This means `nhp` can be listed as a `devDependency` of the project that compiles templates, as long as it remains an installed dependency (direct or transitive) wherever the compiled module actually needs one of the features above at runtime.
 
 The command creates missing parent directories for the output path. It prints the resolved output path on success and exits with status `1` after writing an error to stderr on failure.

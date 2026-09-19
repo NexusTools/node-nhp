@@ -22,9 +22,9 @@ export class Add implements Instruction {
     }
 
     generateSource(): string {
-        return "__$add(" + JSON.stringify(this._to) + ", " + this._what + ");";
+        return "__$add(" + JSON.stringify(this._to) + ", await (" + this._what + "));";
     }
 
-    callsFunction?: "__$add"
+    callsFunction?: string = "__$add";
 
 }

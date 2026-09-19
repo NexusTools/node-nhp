@@ -2,7 +2,7 @@
     "name": "nhp",
     "author": "NexusTools",
     "homepage": "https://www.nexustools.net/projects/node-nhp",
-    "version": "1.0.0-beta.5",
+    "version": "1.0.0-beta.6",
     "licenses": [
         {
             "type": "Apache License 2.0",
@@ -28,7 +28,7 @@
         "url": "git+https://github.com/NexusTools/node-nhp.git"
     },
     "scripts": {
-        "build": "tsc -p tsconfig.json",
+        "build": "tsc",
         "test": "jest --runInBand",
         "test-coverage": "jest --runInBand --coverage",
         "test-travis": "jest --runInBand --coverage --coverageReporters=lcov"
@@ -51,11 +51,12 @@
     "devDependencies": {
         "@swc/core": "^1.16.2",
         "@swc/jest": "^0.2.39",
-        "@types/lodash": "^4.17.25",
         "@types/jest": "^30.0.0",
+        "@types/lodash": "^4.17.25",
         "@types/node": "^26.4.1",
         "jest": "^30.5.1",
-        "source-map-support": "^0.5.21"
+        "source-map-support": "^0.5.21",
+        "typescript": "^7.0.2"
     },
     "jest": {
         "testRegex": "test/tests\\.js$",

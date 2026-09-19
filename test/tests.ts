@@ -91,9 +91,9 @@ describe('api', () => {
             removeListener: () => undefined
         };
         (nhp as any).template = () => includedTemplate;
-        (template as any)._compiledScript = (vmc: any, next: Function) => vmc.__include("child", next);
+        (template as any)._compiledScript = (vmc: any) => vmc.__$include("child");
 
-        await expect(render(template, {})).resolves.toContain("Template compiled emitted, but implementation is missing");
+        await expect(render(template, {})).rejects.toThrow("Template compiled emitted, but implementation is missing");
     });
     it('inlines static includes at compile time', async () => {
         const nhp = new NHP();
@@ -114,7 +114,7 @@ describe('api', () => {
     it('still resolves dynamic includes at runtime', async () => {
         const nhp = new NHP();
         const template = await compiledTemplate(nhp, "dynamic-include.nhp");
-        expect(template.getSource()).toContain("__include(");
+        expect(template.getSource()).toContain("__$include(");
 
         await expect(render(template, {})).resolves.toContain("dynamic partial content");
     });
@@ -148,6 +148,57 @@ describe('api', () => {
             html: "",
             name: false
         })).resolves.toContain("&lt;resolved&gt;");
+    });
+    it('awaits promises returned by moustache expressions', async () => {
+        const filename = path.resolve(__dirname, "async-self.nhp");
+        const source = await fs.promises.readFile(filename, "utf8");
+        const template = await compiledTemplate(new NHP(), "async-self.nhp");
+
+        await expect(render(template, { fs: fs.promises })).resolves.toBe(
+            "<textarea>" + Template.encodeHTML(source) + "</textarea>"
+        );
+    });
+    it('awaits promises throughout templates and generated modules', async () => {
+        const filename = path.resolve(__dirname, "promises.nhp");
+        const source = await fs.promises.readFile(filename, "utf8");
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "promises.nhp");
+
+        const createLocals = () => ({
+            fs: fs.promises,
+            escapedPromise: Promise.resolve("<escaped>"),
+            rawPromise: Promise.resolve("<strong>raw</strong>"),
+            delayed: (value: any) => new Promise((resolve) => setImmediate(() => resolve(value))),
+            rejected: () => Promise.reject(new Error("promised failure")),
+            __: (text: string) => Promise.resolve(text.replace("translated", "TRANSLATED"))
+        });
+        const assertPromiseOutput = (html: string, ownSource: string) => {
+            const renderedOutput = html.replace(/<textarea>[\s\S]*?<\/textarea>/, "");
+            expect(html).toContain("TRANSLATED");
+            expect(html).toContain("<textarea>" + Template.encodeHTML(ownSource) + "</textarea>");
+            expect(html).toContain("&lt;escaped&gt;");
+            expect(html).toContain("<strong>raw</strong>");
+            expect(html).toContain("condition resolved");
+            expect(renderedOutput).not.toContain("wrong branch");
+            expect(html).toContain("first|second mapped value");
+            expect(html).toContain("<li>one</li><li>two</li>");
+            expect(html).toContain('{"ok":true}');
+            expect(html).toContain("<error>Error: promised failure</error>");
+            expect(html).toContain("finished");
+        };
+
+        assertPromiseOutput(await template.render(createLocals()), source);
+
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-promises-"));
+        const moduleFile = path.join(directory, "promises.js");
+        const moduleSource = template.generateModule();
+        fs.writeFileSync(moduleFile, moduleSource, "utf8");
+        try {
+            const generated = require(moduleFile);
+            assertPromiseOutput(await generated(createLocals()), moduleSource);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
     });
     it('ends render streams after writing output', async () => {
         const template = await compiledTemplate(new NHP(), "false.nhp");
@@ -189,6 +240,14 @@ describe('api', () => {
         expect(typeof moduleSource).toBe("string");
         expect(moduleSource).toContain("module.exports = render;");
         expect(moduleSource).toContain('require("nhp")');
+        expect(moduleSource).toContain("const sharedVmcImpl = {");
+        expect(moduleSource).toContain("Object.create(sharedVmcImpl)");
+        expect(moduleSource).toContain("__$each: each");
+        expect(moduleSource).toContain("__$add: function");
+        expect(moduleSource).toContain("__$set: function");
+        expect(moduleSource).toContain("__$map: function");
+        expect(moduleSource).not.toContain("async function includeTemplate");
+        expect(moduleSource).not.toContain("async function resolveNamed");
 
         const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-mod-"));
         const moduleFile = path.join(directory, "compiled-template.js");
@@ -248,6 +307,16 @@ describe('api', () => {
             const stdoutDefault = childProcess.execFileSync(process.execPath, [path.resolve(__dirname, "../bin/nhp.js"), "-j", input], { encoding: "utf8" });
             expect(stdoutDefault.trim()).toBe(defaultOutput);
             expect(fs.existsSync(defaultOutput)).toBe(true);
+            const generatedSource = fs.readFileSync(defaultOutput, "utf8");
+            expect(generatedSource).toContain("const sharedVmcImpl = {");
+            expect(generatedSource).toContain("Object.create(sharedVmcImpl)");
+            expect(generatedSource).toContain("__$string: function");
+            expect(generatedSource).not.toContain("__$each: each");
+            expect(generatedSource).not.toContain("__$add: function");
+            expect(generatedSource).not.toContain("__$set: function");
+            expect(generatedSource).not.toContain("__$map: function");
+            expect(generatedSource).not.toContain("async function includeTemplate");
+            expect(generatedSource).not.toContain("async function resolveNamed");
 
             const modDefault = require(defaultOutput);
             expect(typeof modDefault).toBe("function");
