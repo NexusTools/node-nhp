@@ -306,8 +306,8 @@ export class Template extends events.EventEmitter {
      *
      * The generated module is self-contained: `render`/`renderToStream` build their
      * own minimal vmc from `locals` and never require "nhp". Only `createTemplate`,
-     * `__include` (for dynamic includes only, static includes are inlined at compile
-     * time) need a real NHP instance, and it lazily `require("nhp")`
+     * `__include` (for dynamic includes only, static includes are compiled into
+     * reusable partial functions) need a real NHP instance, and it lazily `require("nhp")`
      * only when actually invoked and no `options.nhp` was already supplied.
      *
      * @returns The module source code.
@@ -464,14 +464,13 @@ function render(locals, options, callback) {
             });
         });
     }
-    var chunks = [];
+    var html = "";
     var out = {
-        write: function (chunk) { chunks.push(chunk); },
+        write: function (chunk) { html += chunk.toString("utf8"); },
         end: function () {}
-    };
-    var vmc = createVmc(locals, out, options);
-    Promise.resolve(compiledScript(vmc)).then(function () {
-        callback(undefined, chunks.join(""));
+    }
+    compiledScript(createVmc(locals, out, options)).then(function () {
+        callback(undefined, html);
     }, callback);
 }
 
@@ -491,8 +490,7 @@ function renderToStream(locals, stream, options, callback) {
             });
         });
     }
-    var vmc = createVmc(locals, stream, options);
-    Promise.resolve(compiledScript(vmc)).then(function () {
+    compiledScript(createVmc(locals, stream, options)).then(function () {
         try {
             stream.end();
         } catch (e) {}
@@ -582,7 +580,7 @@ module.exports = render;
                                 self._source = "" + compiler.generateSource();
                               var ignoredStack = [];
                               var inCatchOrFunction = false;
-                              var ignored = IGNORED_KEYWORDS.slice(0);
+                              var ignored = IGNORED_KEYWORDS.concat(compiler.getPartialNames());
                               var match: any, inquote: any = false, variables: string[] = [];
                               var reg = /(\\?'|\\?"|}|(^|[\^~\/\%\=\<\>\|\&\!+\-\[{\s;\(]|\n)([$A-Z_][0-9A-Z_$]*)(\b|$)|{)/gi;
                               while (match = reg.exec(self._source)) {

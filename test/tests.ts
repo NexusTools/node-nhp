@@ -148,6 +148,45 @@ describe('api', () => {
         const html = await render(template, {});
         expect(html.match(/<span>level C<\/span>/g) || []).toHaveLength(2);
     });
+    it('compiles a repeated static include into a single reusable partial function', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-repeated.nhp");
+        const source = template.getSource();
+
+        expect(source.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(1);
+        expect(source.match(/await __\$partial0\(\);/g) || []).toHaveLength(2);
+        expect(source.match(/level C/g) || []).toHaveLength(1);
+    });
+    it('reuses one partial function when the same file is included at different nesting levels', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-shared.nhp");
+        const source = template.getSource();
+
+        expect(source).not.toContain("__$include(");
+        expect(source.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(2);
+        expect(source.match(/level C/g) || []).toHaveLength(1);
+
+        const html = await render(template, {});
+        expect(html.match(/<span>level C<\/span>/g) || []).toHaveLength(2);
+        expect(html).toContain("level B");
+    });
+    it('generates a self contained module for a template with repeated static includes', async () => {
+        const nhp = new NHP();
+        const template = await compiledTemplate(nhp, "include-repeated.nhp");
+        const moduleSource = template.generateModule();
+        expect(moduleSource.match(/async function __\$partial\d+\(\)\{/g) || []).toHaveLength(1);
+
+        const directory = fs.mkdtempSync(path.join(__dirname, ".nhp-repeated-include-mod-"));
+        const moduleFile = path.join(directory, "include-repeated.js");
+        fs.writeFileSync(moduleFile, moduleSource, "utf8");
+        try {
+            const generated = require(moduleFile);
+            const html = await generated({});
+            expect(html.match(/<span>level C<\/span>/g) || []).toHaveLength(2);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
     it('resolves static includes relative to the including file\'s own directory', async () => {
         const nhp = new NHP();
         const template = await compiledTemplate(nhp, "include-dir-entry.nhp");

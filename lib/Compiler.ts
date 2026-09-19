@@ -16,8 +16,14 @@ import {Moustache} from "./Instructions/Moustache"
 import {Translate} from "./Instructions/Translate"
 import {Echo} from "./Instructions/Echo"
 import {Include} from "./Instructions/Include"
+import {Partial} from "./Instructions/Partial"
 
 const logger = new log("nhp");
+
+interface PartialEntry {
+    name: string;
+    compiler: Compiler;
+}
 
 export class Compiler {
     private static logicRegex = /^\?.+\?$/;
@@ -25,6 +31,7 @@ export class Compiler {
     private _nhp: NHP;
     private _basePath: string;
     private _filename?: string;
+    private _partials?: Map<string, PartialEntry>;
 
     // https://github.com/fb55/htmlparser2/blob/748d3da71dc664afb8357aabfe6c4a6f74644a0e/lib/Parser.js#L59
     private static voidElements = [
@@ -193,14 +200,16 @@ export class Compiler {
     }
 
     /**
-     * Recursively inline any `<?include?>` directives whose file (and root, if
-     * given) are static string literals, by compiling the referenced file and
-     * splicing its instructions in place. Includes with dynamic expressions are
-     * left as-is and resolved at runtime instead.
+     * Recursively resolve any `<?include?>` directives whose file (and root, if
+     * given) are static string literals, by compiling the referenced file into a
+     * partial function which is called in place. Each distinct file is only
+     * compiled once, so repeated includes reuse the same generated function.
+     * Includes with dynamic expressions are left as-is and resolved at runtime.
      */
-    public inlineIncludes(callback: (err?: Error) => void, seen?: Set<string>) {
+    public inlineIncludes(callback: (err?: Error) => void, seen?: Set<string>, partials?: Map<string, PartialEntry>) {
         const self = this;
         const visited = seen || new Set<string>(self._filename ? [path.resolve(self._filename)] : []);
+        const registry = self._partials = partials || new Map<string, PartialEntry>();
         const processAt = function (index: number) {
             if (index >= self._instructions.length) {
                 callback();
@@ -214,12 +223,23 @@ export class Compiler {
                         callback(new Error("Circular include detected: " + staticFile));
                         return;
                     }
+                    const existing = registry.get(staticFile);
+                    if (existing) {
+                        self._instructions[index] = new Partial(existing.name);
+                        processAt(index + 1);
+                        return;
+                    }
                     fs.readFile(staticFile, "utf8", function (err, content) {
                         if (err) {
                             callback(err);
                             return;
                         }
                         const subCompiler = new Compiler(self._nhp, path.dirname(staticFile), staticFile);
+                        const entry: PartialEntry = {
+                            name: "__$partial" + registry.size,
+                            compiler: subCompiler
+                        };
+                        registry.set(staticFile, entry);
                         const nextVisited = new Set(visited);
                         nextVisited.add(staticFile);
                         subCompiler.compile(content, function (err?: Error) {
@@ -232,10 +252,9 @@ export class Compiler {
                                     callback(err);
                                     return;
                                 }
-                                const inlined = subCompiler._instructions;
-                                self._instructions.splice(index, 1, ...inlined);
-                                processAt(index + inlined.length);
-                            }, nextVisited);
+                                self._instructions[index] = new Partial(entry.name);
+                                processAt(index + 1);
+                            }, nextVisited, registry);
                         });
                     });
                     return;
@@ -246,7 +265,25 @@ export class Compiler {
         processAt(0);
     }
 
+    /**
+     * Names of the partial functions generated for statically resolved includes.
+     */
+    public getPartialNames(): string[] {
+        if (!this._partials)
+            return [];
+        return Array.from(this._partials.values(), (entry) => entry.name);
+    }
+
     public generateSource() {
+        var source = "";
+        if (this._partials)
+            this._partials.forEach(function (entry) {
+                source += "async function " + entry.name + "(){" + entry.compiler.generateBody() + "}";
+            });
+        return source + this.generateBody();
+    }
+
+    private generateBody() {
         type StackFrame = {
             first: boolean,
             popped: boolean,
@@ -297,14 +334,27 @@ export class Compiler {
 
     public getCalledFunctions(): string[] {
         const functions = new Set<string>();
-        this._instructions.forEach(function (instruction) {
-            if (instruction.callsFunction)
-                functions.add(instruction.callsFunction);
-        });
+        const collect = function (compiler: Compiler) {
+            compiler._instructions.forEach(function (instruction) {
+                if (instruction.callsFunction)
+                    functions.add(instruction.callsFunction);
+            });
+        };
+        collect(this);
+        if (this._partials)
+            this._partials.forEach((entry) => collect(entry.compiler));
         return Array.from(functions);
     }
 
     public optimize(constants: any, callback: Function) {
+        this.optimizeInstructions();
+        if (this._partials)
+            this._partials.forEach((entry) => entry.compiler.optimizeInstructions());
+
+        callback();
+    }
+
+    private optimizeInstructions() {
         var cBuffer = "";
         var optimized: Instruction[] = [];
         this._instructions.forEach(function (instruction) {
@@ -321,8 +371,6 @@ export class Compiler {
         if (cBuffer.length > 0)
             optimized.push(new Echo(cBuffer));
         this._instructions = optimized;
-
-        callback();
     }
 
     public cancel() {

@@ -53,8 +53,8 @@ export declare class Template extends events.EventEmitter {
      *
      * The generated module is self-contained: `render`/`renderToStream` build their
      * own minimal vmc from `locals` and never require "nhp". Only `createTemplate`,
-     * `__include` (for dynamic includes only, static includes are inlined at compile
-     * time) need a real NHP instance, and it lazily `require("nhp")`
+     * `__include` (for dynamic includes only, static includes are compiled into
+     * reusable partial functions) need a real NHP instance, and it lazily `require("nhp")`
      * only when actually invoked and no `options.nhp` was already supplied.
      *
      * @returns The module source code.
