@@ -17,7 +17,7 @@ export class Each implements Instruction {
     }
 
     generateSource(stackControl: StackControl): string {
-        stackControl.push();
+        stackControl.push({ each: true });
         return "await __$each(await (" + this._eachOf + "), async function(entry) {";
     }
 

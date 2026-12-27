@@ -1,0 +1,1 @@
+<ul><?each entries?><li><?if entry.key?>{{entry.key}}={{entry.value}}<?else?>{{entry}}<?endif?></li><?else?><li>{{emptyMessage}}</li><?done?></ul>

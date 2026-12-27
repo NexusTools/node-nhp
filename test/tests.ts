@@ -260,6 +260,26 @@ describe('api', () => {
         expect(html).toContain('["first","second"]|exec');
         expect(html).toContain("first=one;second=two;");
     });
+    it('renders the each fallback only for empty collections in templates and generated modules', async () => {
+        const template = await compiledTemplate(new NHP(), "each-else.nhp");
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-each-else-"));
+        const moduleFile = path.join(directory, "each-else.js");
+        try {
+            fs.writeFileSync(moduleFile, template.generateModule(), "utf8");
+            const generated = require(moduleFile);
+            const check = async (entries: any, expected: string) => {
+                const locals = { entries, emptyMessage: Promise.resolve("<empty>") };
+                expect((await render(template, locals)).trim()).toBe(expected);
+                expect((await generated(locals)).trim()).toBe(expected);
+            };
+            await check(Promise.resolve([]), "<ul><li>&lt;empty&gt;</li></ul>");
+            await check({}, "<ul><li>&lt;empty&gt;</li></ul>");
+            await check([0, false], "<ul><li>0</li><li>false</li></ul>");
+            await check({ a: 1, b: 2 }, "<ul><li>a=1</li><li>b=2</li></ul>");
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
     it('awaits promises returned by moustache expressions', async () => {
         const filename = path.resolve(__dirname, "async-self.nhp");
         const source = await fs.promises.readFile(filename, "utf8");

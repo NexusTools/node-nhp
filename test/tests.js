@@ -251,6 +251,27 @@ describe('api', () => {
         expect(html).toContain('["first","second"]|exec');
         expect(html).toContain("first=one;second=two;");
     }));
+    it('renders the each fallback only for empty collections in templates and generated modules', () => __awaiter(void 0, void 0, void 0, function* () {
+        const template = yield compiledTemplate(new NHP_1.NHP(), "each-else.nhp");
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "nhp-each-else-"));
+        const moduleFile = path.join(directory, "each-else.js");
+        try {
+            fs.writeFileSync(moduleFile, template.generateModule(), "utf8");
+            const generated = require(moduleFile);
+            const check = (entries, expected) => __awaiter(void 0, void 0, void 0, function* () {
+                const locals = { entries, emptyMessage: Promise.resolve("<empty>") };
+                expect((yield render(template, locals)).trim()).toBe(expected);
+                expect((yield generated(locals)).trim()).toBe(expected);
+            });
+            yield check(Promise.resolve([]), "<ul><li>&lt;empty&gt;</li></ul>");
+            yield check({}, "<ul><li>&lt;empty&gt;</li></ul>");
+            yield check([0, false], "<ul><li>0</li><li>false</li></ul>");
+            yield check({ a: 1, b: 2 }, "<ul><li>a=1</li><li>b=2</li></ul>");
+        }
+        finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    }));
     it('awaits promises returned by moustache expressions', () => __awaiter(void 0, void 0, void 0, function* () {
         const filename = path.resolve(__dirname, "async-self.nhp");
         const source = yield fs.promises.readFile(filename, "utf8");

@@ -82,15 +82,22 @@ class VMC {
             }
         })
     }
-    async __$each(eachOf: any, iterator: (entry: any) => Promise<any>): Promise<void>{
+    async __$each(eachOf: any, iterator: (entry: any) => Promise<any>, onEmpty?: () => Promise<void>): Promise<void> {
+        let empty = true;
         if (_.isArray(eachOf))
-            for (const item of eachOf)
+            for (const item of eachOf) {
+                empty = false;
                 await iterator(item);
+            }
         else if (_.isObject(eachOf))
-            for(const key in eachOf) 
+            for (const key in eachOf) {
+                empty = false;
                 await iterator({ "key": key, "value": (eachOf as Record<string, any>)[key] });
+            }
         else
             return Promise.reject(new Error("Invalid eachOf argument"));
+        if (empty && onEmpty)
+            await onEmpty();
     }
     __$add(to: string, what: any) {
         var arr = this.__$env[to];
@@ -349,15 +356,22 @@ function createProxy(vmc, what) {
 }
 ` : "";
         const eachSource = calledFunctions.has("__$each") ? `
-async function each(eachOf, iterator) {
+async function each(eachOf, iterator, onEmpty) {
+    let empty = true;
     if (Array.isArray(eachOf))
-        for (const entry of eachOf)
+        for (const entry of eachOf) {
+            empty = false;
             await iterator(entry);
+        }
     else if (eachOf && typeof eachOf === "object")
-        for (const key of Object.keys(eachOf))
+        for (const key of Object.keys(eachOf)) {
+            empty = false;
             await iterator({ key: key, value: eachOf[key] });
+        }
     else
         throw new Error("Invalid eachOf argument");
+    if (empty && onEmpty)
+        await onEmpty();
 }
 ` : "";
         const includeSource = usesInclude ? `
