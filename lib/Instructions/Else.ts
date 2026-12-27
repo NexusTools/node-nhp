@@ -8,8 +8,10 @@ export class Else implements Instruction {
     constructor() {}
 
     generateSource(stackControl: StackControl): string {
-        stackControl.pop();
+        const frame = stackControl.pop();
         stackControl.push({else:true});
+        if ("each" in frame)
+            return "}, async function() {";
         return "} else {";
     }
 

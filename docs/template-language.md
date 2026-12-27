@@ -87,12 +87,14 @@ Each condition is awaited. Use `env.name` for values created with `set`, `add`, 
 
 ## Iteration
 
-`each` awaits its collection and iterates arrays and objects asynchronously in series. Expressions inside the loop are also awaited. Close every loop with `done`:
+`each` awaits its collection and iterates arrays and objects asynchronously in series. Expressions inside the loop are also awaited. An optional `else` block runs once if the collection has no entries. Close every loop with `done`:
 
 ```html
 <ul>
 <?each entries?>
   <li>{{entry}}</li>
+<?else?>
+  <li>No entries found.</li>
 <?done?>
 </ul>
 ```
