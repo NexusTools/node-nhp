@@ -14,6 +14,7 @@ const Template_1 = require("../lib/Template");
 const NHP_1 = require("../lib/NHP");
 const path = require("path");
 const stream_1 = require("stream");
+const util_1 = require("util");
 const childProcess = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -49,6 +50,16 @@ describe('api', () => {
         instances.forEach((nhp) => nhp.destroy());
         instances.clear();
     });
+    it('renders a view through the package-level Express engine', () => __awaiter(void 0, void 0, void 0, function* () {
+        const renderView = (0, util_1.promisify)(require("..").__express);
+        const view = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        yield expect(renderView(view, { partialName: "dynamic-target-a" })).resolves.toContain("<p>target A</p>");
+    }));
+    it('reports rendering errors to the Express callback', () => __awaiter(void 0, void 0, void 0, function* () {
+        const renderView = (0, util_1.promisify)(require("..").__express);
+        const view = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        yield expect(renderView(view, { partialName: "does-not-exist" })).rejects.toMatchObject({ code: "ENOENT" });
+    }));
     it('compiles and renders a template', () => __awaiter(void 0, void 0, void 0, function* () {
         const template = yield compiledTemplate(new NHP_1.NHP(), "test.nhp");
         const html = yield render(template, {

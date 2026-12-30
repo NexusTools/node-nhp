@@ -92,9 +92,13 @@ Creates a `Template` instance from a precompiled template script without requiri
 
 Generates a standalone Node.js module string from an existing `Template` instance. See [Command line](cli.md) for the exact shape and behavior of the generated module.
 
+### `NHP.__express(filename, locals, callback)`
+
+Express loads this function from the package when the view engine is set to `"nhp"`. Each call uses a fresh renderer and closes its file watchers before calling `callback(error, html)`.
+
 ### `nhp.__express()`
 
-Returns a function compatible with Express's view-engine signature.
+Returns an Express view engine bound to this instance, reusing its options, constants, processors, and cached templates. See [Express view engine](getting-started.md#express-view-engine).
 
 ## Constants
 

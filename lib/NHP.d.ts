@@ -164,6 +164,10 @@ export declare class NHP {
      */
     destroy(): void;
     /**
+     * Express loads this function from the package without creating an NHP instance.
+     */
+    static __express(filename: string, locals: any, cb: (err?: Error, html?: string) => void): void;
+    /**
      * Create an express handler out of this NHP instance.
      */
     __express(): any;
