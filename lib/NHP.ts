@@ -409,6 +409,18 @@ export class NHP {
     }
 
     /**
+     * Express loads this function from the package without creating an NHP instance.
+     */
+    public static __express(filename: string, locals: any, cb: (err?: Error, html?: string) => void): void {
+        const nhp = new NHP();
+        nhp.template(filename, false).render(locals, (err, html) => {
+            // Dynamic includes may have opened file watchers during rendering.
+            nhp.destroy();
+            cb(err, html);
+        });
+    }
+
+    /**
      * Create an express handler out of this NHP instance.
      */
     public __express() {

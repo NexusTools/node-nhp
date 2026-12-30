@@ -3,6 +3,7 @@ import { Template } from "../lib/Template";
 import { NHP } from "../lib/NHP";
 import path = require('path');
 import { PassThrough } from "stream";
+import { promisify } from "util";
 import childProcess = require("child_process");
 import fs = require("fs");
 import os = require("os");
@@ -44,6 +45,16 @@ describe('api', () => {
         instances.clear();
     });
 
+    it('renders a view through the package-level Express engine', async () => {
+        const renderView = promisify(require("..").__express);
+        const view = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        await expect(renderView(view, { partialName: "dynamic-target-a" })).resolves.toContain("<p>target A</p>");
+    });
+    it('reports rendering errors to the Express callback', async () => {
+        const renderView = promisify(require("..").__express);
+        const view = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        await expect(renderView(view, { partialName: "does-not-exist" })).rejects.toMatchObject({ code: "ENOENT" });
+    });
     it('compiles and renders a template', async () => {
         const template = await compiledTemplate(new NHP(), "test.nhp");
         const html = await render(template, {
