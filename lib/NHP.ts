@@ -59,6 +59,7 @@ export class NHP {
 
     constants: any;
     options!: NHPOptions;
+    private watchTemplates = true;
     private templates!: {[index: string]: Template};
     private processors!: {[index: string]: Processor};
     public static defaultProcessors: {[index: string]: Processor} = {
@@ -211,7 +212,7 @@ export class NHP {
      * @param filename The template filename
      * @param mutable Whether or not to watch for changes, true by default
      */
-    public template(filename: string, mutable = true) {
+    public template(filename: string, mutable = this.watchTemplates) {
         if (!extension.test(filename))
             filename += ".nhp";
         filename = path.resolve(filename);
@@ -406,6 +407,16 @@ export class NHP {
      */
     public destroy() {
         Object.keys(this.templates).forEach((filename) => this.templates[filename].destroy());
+    }
+
+    /**
+     * Express calls this engine directly on the package export.
+     */
+    public static __express(filename: string, options: object, cb: (err?: Error, html?: string) => void) {
+        const nhp = new NHP();
+        // Neither the view nor its dynamic includes are reused across renders.
+        nhp.watchTemplates = false;
+        nhp.render(filename, options, cb);
     }
 
     /**

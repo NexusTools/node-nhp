@@ -92,9 +92,13 @@ Creates a `Template` instance from a precompiled template script without requiri
 
 Generates a standalone Node.js module string from an existing `Template` instance. See [Command line](cli.md) for the exact shape and behavior of the generated module.
 
+### `NHP.__express(filename, options, callback)`
+
+Express loads this function automatically for `.nhp` views. Each call renders the view and its includes without file watchers and returns the result through `callback(error, html)`.
+
 ### `nhp.__express()`
 
-Returns a function compatible with Express's view-engine signature.
+Returns an Express view engine bound to this instance. Use it to share compiled templates, constants, and custom processors across requests. Call `nhp.destroy()` at shutdown.
 
 ## Constants
 

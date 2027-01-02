@@ -12,11 +12,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 require("source-map-support").install();
 const Template_1 = require("../lib/Template");
 const NHP_1 = require("../lib/NHP");
+const __1 = require("..");
 const path = require("path");
 const stream_1 = require("stream");
 const childProcess = require("child_process");
 const fs = require("fs");
 const os = require("os");
+const util_1 = require("util");
 const instances = new Set();
 function compiledTemplate(nhp, filename) {
     instances.add(nhp);
@@ -49,6 +51,21 @@ describe('api', () => {
         instances.forEach((nhp) => nhp.destroy());
         instances.clear();
     });
+    it('exports an Express engine that works without a bound instance', () => __awaiter(void 0, void 0, void 0, function* () {
+        const engine = (0, util_1.promisify)(__1.__express);
+        const filename = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        yield expect(engine(filename, { partialName: "dynamic-target-a" })).resolves.toContain("<p>target A</p>");
+    }));
+    it('passes template errors to the Express callback', () => __awaiter(void 0, void 0, void 0, function* () {
+        const engine = (0, util_1.promisify)(__1.__express);
+        yield expect(engine(path.resolve(__dirname, "does-not-exist.nhp"), {})).rejects.toMatchObject({ code: "ENOENT" });
+    }));
+    it('keeps the configured instance when using the Express engine factory', () => __awaiter(void 0, void 0, void 0, function* () {
+        const nhp = new NHP_1.NHP({ entries: ["Custom"] });
+        instances.add(nhp);
+        const engine = (0, util_1.promisify)(nhp.__express());
+        yield expect(engine(path.resolve(__dirname, "entries.nhp"), {})).resolves.toContain("<li>Custom</li>");
+    }));
     it('compiles and renders a template', () => __awaiter(void 0, void 0, void 0, function* () {
         const template = yield compiledTemplate(new NHP_1.NHP(), "test.nhp");
         const html = yield render(template, {

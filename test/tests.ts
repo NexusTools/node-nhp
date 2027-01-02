@@ -1,11 +1,13 @@
 require("source-map-support").install();
 import { Template } from "../lib/Template";
 import { NHP } from "../lib/NHP";
+import { __express } from "..";
 import path = require('path');
 import { PassThrough } from "stream";
 import childProcess = require("child_process");
 import fs = require("fs");
 import os = require("os");
+import { promisify } from "util";
 
 const instances = new Set<NHP>();
 
@@ -44,6 +46,21 @@ describe('api', () => {
         instances.clear();
     });
 
+    it('exports an Express engine that works without a bound instance', async () => {
+        const engine = promisify(__express);
+        const filename = path.resolve(__dirname, "dynamic-include-variable.nhp");
+        await expect(engine(filename, { partialName: "dynamic-target-a" })).resolves.toContain("<p>target A</p>");
+    });
+    it('passes template errors to the Express callback', async () => {
+        const engine = promisify(__express);
+        await expect(engine(path.resolve(__dirname, "does-not-exist.nhp"), {})).rejects.toMatchObject({ code: "ENOENT" });
+    });
+    it('keeps the configured instance when using the Express engine factory', async () => {
+        const nhp = new NHP({ entries: ["Custom"] });
+        instances.add(nhp);
+        const engine = promisify(nhp.__express());
+        await expect(engine(path.resolve(__dirname, "entries.nhp"), {})).resolves.toContain("<li>Custom</li>");
+    });
     it('compiles and renders a template', async () => {
         const template = await compiledTemplate(new NHP(), "test.nhp");
         const html = await render(template, {
