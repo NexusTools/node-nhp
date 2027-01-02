@@ -52,6 +52,7 @@ export declare class NHP {
     private static defaults;
     constants: any;
     options: NHPOptions;
+    private watchTemplates;
     private templates;
     private processors;
     static defaultProcessors: {
@@ -163,6 +164,10 @@ export declare class NHP {
      * Stop file watchers owned by cached templates.
      */
     destroy(): void;
+    /**
+     * Express calls this engine directly on the package export.
+     */
+    static __express(filename: string, options: object, cb: (err?: Error, html?: string) => void): void;
     /**
      * Create an express handler out of this NHP instance.
      */

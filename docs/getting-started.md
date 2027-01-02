@@ -62,7 +62,17 @@ Templates are compiled asynchronously the first time they are used. `render()` w
 
 ## Express view engine
 
-Use the bound `__express()` function as an Express engine:
+Express loads NHP automatically when you set the view engine to `nhp`.
+
+```js
+const app = require("express")();
+app.set("views", "./views");
+app.set("view engine", "nhp");
+```
+
+For explicit registration, use `app.engine("nhp", require("nhp").__express)`. Both forms create a renderer for each call.
+
+Register an instance to reuse compiled templates or customize the renderer.
 
 ```js
 const express = require("express");
